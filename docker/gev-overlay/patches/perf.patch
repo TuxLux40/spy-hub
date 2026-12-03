@@ -1,0 +1,373 @@
+diff --git a/build/previewOptimize.js b/build/previewOptimize.js
+new file mode 100644
+index 000000000..cc7327a04
+--- /dev/null
++++ b/build/previewOptimize.js
+@@ -0,0 +1,36 @@
++/**
++ * Cache-Control for `vite preview`.
++ *
++ * Hashed build assets stay immutable; documents revalidate. Compression is
++ * left to Vite's own preview server — wrapping the body here raced with
++ * that and crashed the process (`ERR_HTTP_HEADERS_SENT`).
++ */
++function cacheControl(url) {
++  const path = String(url || '/').split('?')[0];
++  if (path === '/' || path.endsWith('.html') || path.endsWith('.webmanifest'))
++    return 'no-cache';
++  if (/\/assets\/|\/cesium\/|[-.][a-f0-9]{8,}\.(?:js|css|mjs|woff2?|wasm)(?:$|\?)/i.test(path))
++    return 'public, max-age=31536000, immutable';
++  return 'public, max-age=600';
++}
++
++/**
++ * Vite plugin: cache headers on the preview server.
++ * @returns {import('vite').Plugin}
++ */
++export function previewOptimizePlugin() {
++  const install = (server) => {
++    server.middlewares.use((req, res, next) => {
++      const url = req.url || '/';
++      if (/^\/api(?:$|[/.])/i.test(url.split('?')[0])) return next();
++      if (!res.getHeader('Cache-Control'))
++        res.setHeader('Cache-Control', cacheControl(url));
++      next();
++    });
++  };
++  return {
++    name: 'preview-optimize',
++    apply: 'serve',
++    configurePreviewServer: install,
++  };
++}
+diff --git a/build/vite.js b/build/vite.js
+index 9e8a3bbfd..c6caed7a1 100644
+--- a/build/vite.js
++++ b/build/vite.js
+@@ -6,6 +6,7 @@ import { DEFAULT_ALLOWED_HOSTS, hostCheckPlugin } from './allowedHosts.js';
+ import { embedFramingPlugin } from './embed-framing.js';
+ import { panelBuildPlugin } from './panel.js';
+ import { localeChunksPlugin } from './localeChunks.js';
++import { previewOptimizePlugin } from './previewOptimize.js';
+ 
+ /**
+  * The repository root (this file lives at `<root>/build/vite.js`), as a
+@@ -194,6 +195,7 @@ export function createBrowserViteConfig({
+       panelBuildPlugin(),
+       // Only the startup language's catalog loads with the page.
+       localeChunksPlugin(),
++      previewOptimizePlugin(),
+     ],
+     ...(publicDir === undefined ? {} : { publicDir }),
+     // A production build must not clean the dependency cache a running dev
+@@ -242,7 +244,13 @@ export function createBrowserViteConfig({
+     },
+     // The preview server serves the same documents, so it carries the same
+     // framing + CSP hardening (one constant, no drift).
+-    preview: { headers: BROWSER_HEADERS },
++    preview: {
++      headers: BROWSER_HEADERS,
++      host: host || 'localhost',
++      port: parseInt(port, 10) || 4173,
++      // Same Host allowlist as the dev server, so tailnet names keep working.
++      allowedHosts: [...allowedHosts],
++    },
+     define: {
+       // vue-i18n holds the locale and catalogs; Core formats the messages
+       // (src/ui/i18n.js), so the build drops vue-i18n's message compiler.
+diff --git a/src/app/controls.js b/src/app/controls.js
+index c9fb678a1..a91205000 100644
+--- a/src/app/controls.js
++++ b/src/app/controls.js
+@@ -4,6 +4,7 @@ import { applyStartView, START_VIEW } from '../camera.js';
+ import { initCockpitCloudEffects } from '../cockpitCloudEffects.js';
+ import { createViewSky } from '../viewSky.js';
+ import { createViewFrameRate } from '../viewFrameRate.js';
++import { createViewRenderQuality } from '../viewRenderQuality.js';
+ import { findGlobe } from '../render/rendererOf.js';
+ import { useDisplayStore } from '../ui/stores/display.js';
+ import { applicationPinia } from '../ui/vueRuntime.js';
+@@ -101,6 +102,12 @@ export function createApplicationControls({
+     store: useDisplayStore(applicationPinia()),
+   });
+   defer(() => viewFrameRate.destroy());
++  // Rendering mode (Performance by default): MSAA, tile detail and shadows.
++  const viewRenderQuality = createViewRenderQuality({
++    viewer,
++    store: useDisplayStore(applicationPinia()),
++  });
++  defer(() => viewRenderQuality.destroy());
+ 
+   loaderStatus.textContent = styleManager.hasShareState
+     ? t('Restoring shared view...')
+diff --git a/src/i18n/locales/de.json b/src/i18n/locales/de.json
+index 75c325ccf..4203cd4dc 100644
+--- a/src/i18n/locales/de.json
++++ b/src/i18n/locales/de.json
+@@ -4731,5 +4731,10 @@
+   "Hide {layer} rows": "Zeilen von {layer} ausblenden",
+   "Near {item}": "In der Nähe von {item}",
+   "All airlines and types": "Alle Airlines und Typen",
+-  "Only {codes}": "Nur {codes}"
++  "Only {codes}": "Nur {codes}",
++  "Rendering": "Renderqualität",
++  "Performance": "Performance",
++  "Quality": "Qualität",
++  "Prioritize smooth map movement: no MSAA, less tile detail": "Priorisiert flüssiges Bewegen der Karte: kein MSAA, weniger Kachel-Detail",
++  "Prioritize sharpness: 4x MSAA and full tile detail": "Priorisiert Schärfe: 4× MSAA und volles Kachel-Detail"
+ }
+diff --git a/src/ui/stores/display.js b/src/ui/stores/display.js
+index 6de483969..42b189dfb 100644
+--- a/src/ui/stores/display.js
++++ b/src/ui/stores/display.js
+@@ -71,6 +71,17 @@ export const useDisplayStore = defineStore('gev-display', () => {
+    */
+   const [frameRate, publishFrameRate] = presented();
+ 
++  /**
++   * The Rendering mode row, `{mode, modes}`: `performance` or `quality`;
++   * null until the controls first present it.
++   */
++  const renderQuality = shallowRef(null);
++
++  /** @param {?object} next A fresh presentation of the Rendering mode row. */
++  function publishRenderQuality(next) {
++    renderQuality.value = next && markRaw(next);
++  }
++
+   /** The Draw controls; null until the draw tool first renders. */
+   const draw = shallowRef(null);
+ 
+@@ -146,6 +157,8 @@ export const useDisplayStore = defineStore('gev-display', () => {
+     publishSky,
+     frameRate,
+     publishFrameRate,
++    renderQuality,
++    publishRenderQuality,
+     draw,
+     publishDraw,
+     geoImport,
+diff --git a/src/ui/views/panels/DisplayPanel.vue b/src/ui/views/panels/DisplayPanel.vue
+index ce6b4ff7e..ad87dc672 100644
+--- a/src/ui/views/panels/DisplayPanel.vue
++++ b/src/ui/views/panels/DisplayPanel.vue
+@@ -21,7 +21,7 @@ import VisualPresets from './VisualPresets.vue';
+ // and each publishes them; until they do, the panel shows its initial markup.
+ // Draw and Import live in UTILITIES (LayerPanelsView).
+ const display = useDisplayStore();
+-const { view, models3d, parameters, cockpitPortal, groups, sky, frameRate } = storeToRefs(display);
++const { view, models3d, parameters, cockpitPortal, groups, sky, frameRate, renderQuality } = storeToRefs(display);
+ // Cockpit borrows these controls while it is open; otherwise they stay here.
+ const detectionTarget = computed(() => cockpitPortal.value?.detection ?? null);
+ const modelsTarget = computed(() => cockpitPortal.value?.models3d ?? null);
+@@ -68,6 +68,10 @@ const allocationOptions = computed(() => [
+   { value: 'ELASTIC', label: t('Elastic'), attrs: { id: 'detection-allocation-elastic', 'data-allocation': 'ELASTIC' } },
+   { value: 'WEIGHTED', label: t('Weighted'), attrs: { id: 'detection-allocation-weighted', 'data-allocation': 'WEIGHTED' } },
+ ]);
++const renderQualityOptions = computed(() => [
++  { value: 'performance', label: t('Performance'), attrs: { id: 'render-quality-performance', title: t('Prioritize smooth map movement: no MSAA, less tile detail') } },
++  { value: 'quality', label: t('Quality'), attrs: { id: 'render-quality-quality', title: t('Prioritize sharpness: 4x MSAA and full tile detail') } },
++]);
+ </script>
+ 
+ <template>
+@@ -230,6 +234,20 @@ const allocationOptions = computed(() => [
+       <span class="pp-slider-value">{{ pct(sky.milkyWay) }}</span>
+     </div>
+   </div>
++  <!-- Rendering mode: Performance (default) vs Quality. -->
++  <div v-if="renderQuality" class="pp-toggle-group" id="render-quality-group">
++    <div class="pp-slider-row visible" id="render-quality-row">
++      <span class="pp-slider-mini-label">{{ t('Rendering') }}</span>
++      <UiSegmented
++        class="pp-segmented"
++        :options="renderQualityOptions"
++        :model-value="renderQuality.mode"
++        :label="t('Rendering')"
++        keyboard="radio"
++        @update:model-value="act('setRenderQuality', $event)"
++      />
++    </div>
++  </div>
+   <!-- Frame rate: the most frames a second the globe draws. -->
+   <div v-if="frameRate" class="pp-toggle-group" id="frame-rate-group">
+     <div class="pp-slider-row visible" id="frame-rate-row">
+diff --git a/src/viewRenderQuality.js b/src/viewRenderQuality.js
+new file mode 100644
+index 000000000..70faa52f8
+--- /dev/null
++++ b/src/viewRenderQuality.js
+@@ -0,0 +1,106 @@
++/**
++ * The Display panel's Rendering mode: Performance (default) or Quality.
++ * Applied through the renderer's quality port and kept across visits.
++ */
++import { rendererOf } from './render/rendererOf.js';
++
++const STORAGE_KEY = 'godsEyeView.renderQuality';
++
++/** Supported modes, in the order the Display panel shows them. */
++export const MODES = Object.freeze(['performance', 'quality']);
++/** The mode a first visit starts with. */
++export const DEFAULT_MODE = 'performance';
++
++/**
++ * Quality-port settings for each mode. `targetFps` is left to the Frame
++ * rate row. Detail values are the quality port's 0–1 scale (1 is native
++ * screen-space error; 0 is eight times coarser).
++ */
++export const QUALITY_PRESETS = Object.freeze({
++  performance: Object.freeze({
++    msaa: 0,
++    shadows: false,
++    tiles3dDetail: 0.4,
++    terrainDetail: 0.4,
++    pixelRatio: 0,
++  }),
++  quality: Object.freeze({
++    msaa: 4,
++    shadows: false,
++    tiles3dDetail: 1,
++    terrainDetail: 1,
++    pixelRatio: 0,
++  }),
++});
++
++/**
++ * A stored or chosen mode, or null when the value is not one.
++ * @param {unknown} value
++ * @returns {'performance'|'quality'|null}
++ */
++export function modeOf(value) {
++  return MODES.includes(value) ? value : null;
++}
++
++/** The saved mode, or DEFAULT_MODE. */
++function readSaved(storage) {
++  try {
++    return modeOf(storage?.getItem(STORAGE_KEY)) ?? DEFAULT_MODE;
++  } catch {
++    return DEFAULT_MODE;
++  }
++}
++
++/**
++ * @param {object} options
++ * @param {object} options.viewer The application viewer the quality port is bound to.
++ * @param {{publishRenderQuality: Function, connect: Function, detach: Function}} options.store
++ *   The Display store: the panel's Rendering row and its control.
++ * @param {Storage} [options.storage]
++ * @returns {{destroy: () => void}}
++ */
++export function createViewRenderQuality({
++  viewer,
++  store,
++  storage = globalThis.localStorage,
++}) {
++  let mode = readSaved(storage);
++
++  function apply(next = mode) {
++    const preset = QUALITY_PRESETS[next];
++    const quality = rendererOf(viewer)?.quality;
++    if (preset && quality?.set) quality.set({ ...preset });
++  }
++
++  function publish() {
++    store?.publishRenderQuality?.({
++      mode,
++      modes: [...MODES],
++    });
++  }
++
++  const token = store?.connect?.({
++    setRenderQuality(next) {
++      const resolved = modeOf(next);
++      if (!resolved || resolved === mode) return;
++      mode = resolved;
++      apply(mode);
++      try {
++        storage?.setItem(STORAGE_KEY, mode);
++      } catch {
++        // Private mode: the choice lasts the visit.
++      }
++      publish();
++    },
++  });
++
++  apply(mode);
++  publish();
++
++  return {
++    destroy() {
++      if (token) store?.detach?.(token);
++      store?.publishRenderQuality?.(null);
++    },
++  };
++}
+diff --git a/src/viewRenderQuality.test.mjs b/src/viewRenderQuality.test.mjs
+new file mode 100644
+index 000000000..135b0673f
+--- /dev/null
++++ b/src/viewRenderQuality.test.mjs
+@@ -0,0 +1,61 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {
++  DEFAULT_MODE,
++  MODES,
++  QUALITY_PRESETS,
++  createViewRenderQuality,
++  modeOf,
++} from './viewRenderQuality.js';
++import { bindRenderer } from './render/rendererOf.js';
++
++test('modeOf accepts only the known modes and Performance is the default', () => {
++  assert.deepEqual([...MODES], ['performance', 'quality']);
++  assert.equal(DEFAULT_MODE, 'performance');
++  assert.equal(modeOf('performance'), 'performance');
++  assert.equal(modeOf('quality'), 'quality');
++  assert.equal(modeOf('ultra'), null);
++  assert.equal(modeOf(''), null);
++  assert.ok(QUALITY_PRESETS.performance.msaa === 0);
++  assert.ok(QUALITY_PRESETS.quality.msaa === 4);
++  assert.ok(QUALITY_PRESETS.performance.tiles3dDetail < QUALITY_PRESETS.quality.tiles3dDetail);
++});
++
++test('createViewRenderQuality applies the saved mode and publishes the row', () => {
++  const applied = [];
++  const published = [];
++  const viewer = {};
++  bindRenderer(viewer, {
++    quality: { set: (settings) => applied.push({ ...settings }) },
++  });
++  const storage = {
++    data: { 'godsEyeView.renderQuality': 'quality' },
++    getItem(key) {
++      return this.data[key] ?? null;
++    },
++    setItem(key, value) {
++      this.data[key] = String(value);
++    },
++  };
++  const owners = new Map();
++  const store = {
++    publishRenderQuality: (row) => published.push(row),
++    connect(handlers) {
++      owners.set('q', handlers);
++      return 'q';
++    },
++    detach(token) {
++      owners.delete(token);
++    },
++  };
++
++  const view = createViewRenderQuality({ viewer, store, storage });
++  assert.equal(published.at(-1).mode, 'quality');
++  assert.equal(applied.at(-1).msaa, 4);
++  owners.get('q').setRenderQuality('performance');
++  assert.equal(storage.data['godsEyeView.renderQuality'], 'performance');
++  assert.equal(published.at(-1).mode, 'performance');
++  assert.equal(applied.at(-1).msaa, 0);
++  view.destroy();
++  assert.equal(published.at(-1), null);
++});

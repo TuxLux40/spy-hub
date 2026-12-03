@@ -1,0 +1,171 @@
+# OPSAT OSINT node — Docker Compose stack (repo artefact only).
+# Intended for a Docker host or Portainer. An existing LXC install does not need it.
+#
+# From this directory:
+#   cp .env.example .env   # then fill secrets; never commit .env
+#   docker compose up -d --build
+# Optional profiles: ollama, tailscale
+# Firecrawl is not vendored; point OPSAT_FIRECRAWL_URL at an existing instance.
+#
+# Host publishes only loopback. Put a reverse proxy or Tailscale Serve in front.
+# Never run: tailscale serve reset
+name: opsat
+
+networks:
+  opsat:
+    driver: bridge
+
+volumes:
+  pgdata:
+  gev-home:
+  artex-data:
+  artex-data-keys:
+  ollama:
+  tailscale-state:
+
+services:
+  dashboard:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.dashboard
+    image: opsat-dashboard:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      OPSAT_BIND: "0.0.0.0"
+      OPSAT_PORT: "8088"
+      OPSAT_VAULT: /data/vault
+      OPSAT_STATE: /data/state
+      OPSAT_SOUNDS: /data/sounds
+      OPSAT_XAI_KEY_FILE: /data/keys/xai.key
+      OPSAT_TTYD: http://tools:7681
+      OPSAT_FIRECRAWL_URL: ${OPSAT_FIRECRAWL_URL:-}
+      OPSAT_OLLAMA: ${OPSAT_OLLAMA:-http://ollama:11434}
+      OPSAT_ALLOWED_HOSTS: ${OPSAT_ALLOWED_HOSTS:-127.0.0.1:8088,localhost:8088,127.0.0.1,localhost}
+      OPSAT_NODE_NAME: ${OPSAT_NODE_NAME:-opsat}
+      OPSAT_NODE_CT: ${OPSAT_NODE_CT:-}
+      OPSAT_NODE_HOST: ${OPSAT_NODE_HOST:-}
+      OPSAT_NODE_DISTRO: ${OPSAT_NODE_DISTRO:-}
+      OPSAT_PUBLIC_HOST: ${OPSAT_PUBLIC_HOST:-}
+      OPSAT_TAILNET_DNS: ${OPSAT_TAILNET_DNS:-}
+      OPSAT_TAILNET_IP: ${OPSAT_TAILNET_IP:-}
+      OPSAT_LAN_DNS: ${OPSAT_LAN_DNS:-}
+      OPSAT_PUBLIC_ENTRY: ${OPSAT_PUBLIC_ENTRY:-}
+      OPSAT_ARTEX_SETUP_URL: ${OPSAT_ARTEX_SETUP_URL:-}
+    volumes:
+      - ./data/vault:/data/vault
+      - ./data/runs:/data/runs
+      - ./data/sounds:/data/sounds
+      - ./data/keys:/data/keys
+      - ./data/state:/data/state
+    ports:
+      - "127.0.0.1:8088:8088"
+    depends_on:
+      - tools
+    restart: unless-stopped
+    networks: [opsat]
+
+  tools:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.tools
+    image: opsat-tools:local
+    environment:
+      PATH: /opt/osint/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    volumes:
+      - ./data/vault:/data/vault
+      - ./data/runs:/data/runs
+      - ./data/keys:/data/keys
+    # Uncomment only for SYN / raw-socket scans against systems you own:
+    # cap_add: [NET_RAW, NET_ADMIN]
+    expose:
+      - "7681"
+    restart: unless-stopped
+    networks: [opsat]
+
+  gev:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.gev
+    image: opsat-gev:local
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "4173"
+      NODE_ENV: production
+      # Point the app at the mounted env file if it reads /opt/gods-eye-view/.env
+    volumes:
+      - ./data/keys:/data/keys:ro
+      - gev-home:/var/lib/gev
+    entrypoint: ["/bin/sh", "-c", "if [ -f /data/keys/gev.env ]; then ln -sfn /data/keys/gev.env /opt/gods-eye-view/.env; fi; exec /var/lib/gev/opsat/opsat-preview.sh"]
+    ports:
+      - "127.0.0.1:4173:4173"
+    restart: unless-stopped
+    networks: [opsat]
+
+  artex-db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: artex
+      POSTGRES_DB: artex
+      POSTGRES_PASSWORD: ${ARTEX_PG_PASSWORD:?set ARTEX_PG_PASSWORD in docker/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    restart: unless-stopped
+    networks: [opsat]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U artex -d artex"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  artex:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.artex
+    image: opsat-artex:local
+    environment:
+      ARTEX_PG_HOST: artex-db
+      ARTEX_PG_PORT: "5432"
+      ARTEX_PG_USER: artex
+      ARTEX_PG_DB: artex
+      ARTEX_PG_PASSWORD: ${ARTEX_PG_PASSWORD:?set ARTEX_PG_PASSWORD in docker/.env}
+      ARTEX_ENV_FILE: /opt/artex/data/artex.env
+    volumes:
+      - artex-data:/opt/artex/data
+      - artex-data-keys:/opt/artex/keys
+    ports:
+      - "127.0.0.1:8787:8787"
+    depends_on:
+      artex-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [opsat]
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama:/root/.ollama
+    expose:
+      - "11434"
+    restart: unless-stopped
+    networks: [opsat]
+
+  tailscale:
+    image: tailscale/tailscale:latest
+    profiles: ["tailscale"]
+    hostname: ${TS_HOSTNAME:-opsat}
+    environment:
+      TS_USERSPACE: "true"
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      # Serve is configured after first login; never run `tailscale serve reset`.
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+    # Userspace networking: no /dev/net/tun, works in an unprivileged LXC.
+    restart: unless-stopped
+    networks: [opsat]

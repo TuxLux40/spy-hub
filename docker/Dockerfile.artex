@@ -1,0 +1,39 @@
+# ARTEX official linux-amd64 release. Postgres is a sibling compose service.
+# The database password and JWT material are mounted at runtime — not in the image.
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.artex -t opsat-artex .
+FROM debian:trixie-slim
+ARG ARTEX_VERSION=v0.7.0
+ARG ARTEX_ZIP=artex-0.7.0-linux-amd64.zip
+ARG ARTEX_SHA256=b2caab73196aa3b63352edc75ae267bc41688b8f5ff8503b6d042f2bbc6f002a
+ARG ARTEX_COMMIT=22ae88afabf66e47e73644a0528d8b427c4c80b8
+
+RUN apt-get update \
+    && env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+         ca-certificates curl unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --home-dir /var/lib/artex --create-home --shell /usr/sbin/nologin artex
+
+WORKDIR /tmp/artex
+RUN curl -fsSL -o "${ARTEX_ZIP}" \
+      "https://github.com/BaaRai/ARTEX/releases/download/${ARTEX_VERSION}/${ARTEX_ZIP}" \
+    && echo "${ARTEX_SHA256}  ${ARTEX_ZIP}" | sha256sum -c \
+    && unzip -q "${ARTEX_ZIP}" \
+    && test -x artex-0.7.0-linux-amd64/artex \
+    && install -d -m 0755 /opt/artex \
+    && install -m 0755 artex-0.7.0-linux-amd64/artex /opt/artex/artex \
+    && cp -a artex-0.7.0-linux-amd64/skills /opt/artex/skills \
+    && printf '%s\n' "${ARTEX_VERSION}" "${ARTEX_COMMIT}" > /opt/artex/VERSION \
+    && chown -R artex:artex /opt/artex/skills \
+    && rm -rf /tmp/artex
+
+COPY docker/docker-entrypoint-artex.sh /usr/local/bin/opsat-artex-entrypoint
+RUN chmod 0755 /usr/local/bin/opsat-artex-entrypoint \
+    && install -d -o artex -g artex -m 0700 /opt/artex/data /opt/artex/keys
+
+ENV ARTEX_JWT_KEY_DIR=/opt/artex/keys \
+    ARTEX_SKILL_DIR=/opt/artex/skills
+USER artex
+WORKDIR /opt/artex
+EXPOSE 8787
+ENTRYPOINT ["/usr/local/bin/opsat-artex-entrypoint"]

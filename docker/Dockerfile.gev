@@ -1,0 +1,32 @@
+# God's Eye View production preview. Upstream is cloned at build time (not vendored).
+# OPSAT overlay is applied from docker/gev-overlay/. Keys are mounted at runtime.
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.gev -t opsat-gev .
+ARG GEV_REF=main
+FROM node:24-bookworm AS build
+ARG GEV_REF=main
+ENV PUPPETEER_SKIP_DOWNLOAD=1 \
+    NODE_OPTIONS=--max-old-space-size=2048
+RUN git clone --depth 1 --branch "${GEV_REF}" https://github.com/bilawalsidhu/gods-eye-view.git /opt/gods-eye-view
+WORKDIR /opt/gods-eye-view
+COPY docker/gev-overlay/ /overlay/
+RUN git config --global --add safe.directory /opt/gods-eye-view \
+    && /overlay/apply-overlay.sh \
+    && npm ci --no-audit --no-fund \
+    && npm run build \
+    && npm run build:panel
+
+FROM node:24-bookworm-slim
+ENV PUPPETEER_SKIP_DOWNLOAD=1 \
+    NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=4173 \
+    GEV_ROOT=/opt/gods-eye-view \
+    HOME=/var/lib/gev
+RUN useradd --system --home-dir /var/lib/gev --create-home --shell /usr/sbin/nologin gev
+COPY --from=build --chown=gev:gev /opt/gods-eye-view /opt/gods-eye-view
+COPY --from=build --chown=gev:gev /overlay /var/lib/gev/opsat
+WORKDIR /opt/gods-eye-view
+USER gev
+EXPOSE 4173
+CMD ["/var/lib/gev/opsat/opsat-preview.sh"]

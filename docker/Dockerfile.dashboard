@@ -1,0 +1,43 @@
+# OPSAT dashboard (FastAPI + static UI). Fonts ship in the tree.
+# Secrets and UI sounds are mounted at runtime — never baked in.
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.dashboard -t opsat-dashboard .
+FROM python:3.13-slim-trixie
+
+RUN apt-get update \
+    && env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+         ca-certificates curl git \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd --system --home-dir /var/lib/opsat --create-home --shell /usr/sbin/nologin opsat
+
+WORKDIR /opt/osint
+COPY dashboard/server/requirements.txt /tmp/requirements.txt
+RUN python -m venv /opt/osint/dashboard-venv \
+    && /opt/osint/dashboard-venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/osint/dashboard-venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
+    && rm -f /tmp/requirements.txt
+
+COPY dashboard/ /opt/osint/dashboard/
+# Empty sounds dir; operator mounts real files over this path.
+RUN mkdir -p /data/vault /data/runs /data/sounds /data/keys /data/state /data/fonts \
+    && chown -R opsat:opsat /data /var/lib/opsat \
+    && chmod 0700 /data/keys
+
+ENV PATH="/opt/osint/dashboard-venv/bin:/opt/osint/bin:${PATH}" \
+    PYTHONPATH=/opt/osint/dashboard/server \
+    PYTHONUNBUFFERED=1 \
+    OPSAT_ROOT=/opt/osint/dashboard \
+    OPSAT_VAULT=/data/vault \
+    OPSAT_STATE=/data/state \
+    OPSAT_SOUNDS=/data/sounds \
+    OPSAT_XAI_KEY_FILE=/data/keys/xai.key \
+    OPSAT_TOOLS_BIN=/opt/osint/bin \
+    OPSAT_TTYD=http://tools:7681 \
+    OPSAT_BIND=0.0.0.0 \
+    OPSAT_PORT=8088
+
+WORKDIR /opt/osint/dashboard/server
+USER opsat
+EXPOSE 8088
+CMD ["python", "-m", "opsatd.app"]

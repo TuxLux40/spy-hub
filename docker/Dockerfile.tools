@@ -1,0 +1,49 @@
+# OPSAT tools + ttyd web terminal. Built with the same scripts/lib as install.sh.
+# RAW sockets (nmap -sS) are not enabled by default; compose can add caps.
+# Build from the repository root:
+#   docker build -f docker/Dockerfile.tools -t opsat-tools .
+FROM debian:trixie-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    TTYD_BIND=0.0.0.0 \
+    PREFIX=/opt/osint \
+    LANG=C.UTF-8 \
+    TERM=xterm-256color
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+         ca-certificates curl git jq unzip tar make \
+         python3 python3-venv python3-pip python3-dev \
+         rsync procps iproute2 build-essential pipx gcc \
+         bind9-dnsutils whois traceroute nmap libimage-exiftool-perl \
+         golang-go wget man-db tealdeer \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/src
+COPY install.sh /opt/src/install.sh
+COPY scripts/ /opt/src/scripts/
+COPY dashboard/scripts/ /opt/src/dashboard/scripts/
+# install.sh --no-dashboard still needs a dashboard/scripts tree for opsat-term.
+
+RUN chmod +x /opt/src/install.sh \
+    && /opt/src/install.sh \
+         --prefix /opt/osint \
+         --no-dashboard \
+         --skip-systemd \
+         --skip-packages \
+         --with-session-tools \
+    && mkdir -p /data/runs/term /data/vault /data/keys \
+    && chown -R osintterm:osintterm /data/runs /var/lib/opsat-term \
+    && chmod 0700 /data/keys \
+    && rm -rf /root/.cache /tmp/*
+
+COPY docker/docker-entrypoint-tools.sh /usr/local/bin/opsat-tools-entrypoint
+RUN chmod 0755 /usr/local/bin/opsat-tools-entrypoint
+
+ENV PATH="/opt/osint/bin:${PATH}" \
+    TEALDEER_CACHE_DIR=/var/cache/tealdeer
+
+USER osintterm
+WORKDIR /data/runs/term
+EXPOSE 7681
+ENTRYPOINT ["/usr/local/bin/opsat-tools-entrypoint"]
