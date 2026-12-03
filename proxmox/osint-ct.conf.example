@@ -1,0 +1,20 @@
+# Example LXC configuration matching the intended OSINT node (not a live dump).
+# Debian 13, DHCP on vmbr0, Tailscale inside the CT.
+#
+# Tailscale runs in userspace mode (FLAGS=--tun=userspace-networking).
+# /dev/net/tun is intentionally not mounted; enabling it needs root@pam.
+
+arch: amd64
+cores: 2
+features: nesting=1
+hostname: opsat
+memory: 4096
+swap: 512
+net0: name=eth0,bridge=vmbr0,ip=dhcp,type=veth
+ostype: debian
+# rootfs storage name is node-specific (e.g. local-lvm)
+rootfs: STORAGE:20
+timezone: host
+unprivileged: 1
+onboot: 0
+# tags: osint;tailscale
