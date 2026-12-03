@@ -1,0 +1,28 @@
+[Unit]
+Description=OPSAT web terminal (ttyd, loopback only, proxied by opsat-dash under /term)
+After=network.target
+Documentation=file:/opt/osint/dashboard/DEPLOY.md
+
+[Service]
+Type=simple
+User=osintterm
+Group=osintterm
+WorkingDirectory=/opt/osint/runs/term
+Environment=TERM=xterm-256color
+Environment=LANG=C.UTF-8
+# -i lo: loopback only · -b /term: base path · -a: ?arg=<tool> picks the tool
+# -W: writable · -m 3: at most 3 sessions · -O: check Origin (proxy sends loopback origin)
+ExecStart=/usr/local/bin/ttyd -i lo -p 7681 -b /term -a -W -m 3 -O \
+  -t fontSize=14 -t rendererType=canvas -t disableLeaveAlert=true -t titleFixed=OPSAT \
+  -t 'theme={"background":"#0b1500","foreground":"#d3e1ad","cursor":"#e6f1c8","selectionBackground":"#2a3a0c"}' \
+  /opt/osint/bin/opsat-term
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/osint/runs/term /var/lib/opsat-term
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

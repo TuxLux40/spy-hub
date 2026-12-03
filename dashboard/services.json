@@ -1,0 +1,290 @@
+{
+  "node": {
+    "codename": "OPSAT // OSINT NODE",
+    "classification": "CONFIDENTIAL // PRIVATE NODE",
+    "hostname": "",
+    "ct": "",
+    "host": "",
+    "distro": "",
+    "tailnet_dns": "",
+    "tailnet_ip": "",
+    "lan_dns": "",
+    "paths": {
+      "opt": "/opt/osint",
+      "dashboard": "/opt/osint/dashboard",
+      "dossiers": "/opt/osint/dossiers",
+      "gev": "/opt/gods-eye-view",
+      "wordlists": "/opt/osint/wordlists",
+      "nuclei_templates": "/opt/osint/nuclei-templates",
+      "tools_doc": "/opt/osint/TOOLS.md",
+      "api_docs": "/api/docs"
+    }
+  },
+  "services": [
+    {
+      "id": "gev",
+      "title": "God's Eye View",
+      "subtitle": "Graph OSINT, web UI",
+      "kind": "web",
+      "expected": "live",
+      "port": 4173,
+      "href": "https://{host}:4173/",
+      "local": "http://127.0.0.1:4173/",
+      "lan": "http://{lan_host}:4173/",
+      "probe": "http://127.0.0.1:4173/",
+      "notes": "Web UI on HTTPS port 4173 (e.g. via Tailscale Serve). No /gev/ subpath: GEV is a Vite SPA without base path (assets and APIs under /). A public reverse-proxy entry (OPSAT_PUBLIC_ENTRY) is only the entry; the tile opens the node URL.",
+      "public_href": "https://{host}:4173/",
+      "public_note": "Tailnet only"
+    },
+    {
+      "id": "artex",
+      "title": "ARTEX",
+      "subtitle": "AI pentest platform",
+      "kind": "web",
+      "expected": "live",
+      "port": 8787,
+      "href": "http://{host}:8787/",
+      "local": "http://127.0.0.1:8787/",
+      "lan": "http://{lan_host}:8787/",
+      "probe": "http://127.0.0.1:8787/",
+      "notes": "v0.7.0. Exposed via TCP 8787 (HTTP, no TLS at the edge). A public reverse-proxy entry (OPSAT_PUBLIC_ENTRY) is only the entry; the tile opens the node URL.",
+      "version": "0.7.0",
+      "serve": "tcp",
+      "public_href": "http://{host}:8787/",
+      "public_note": "Tailnet only"
+    },
+    {
+      "id": "dossiers",
+      "title": "Dossier vault",
+      "subtitle": "Obsidian vault, no web service",
+      "kind": "vault",
+      "expected": "local",
+      "path": "/opt/osint/dossiers",
+      "notes": "Open in Obsidian. Git is the source of truth."
+    },
+    {
+      "id": "gev-mcp",
+      "title": "GEV MCP",
+      "subtitle": "stdio interface for agents",
+      "kind": "command",
+      "expected": "local",
+      "command": "node /opt/gods-eye-view/server/mcp/stdio.js --api-base http://localhost:4173",
+      "notes": "No HTTP port. Started by the MCP client as a stdio process."
+    },
+    {
+      "id": "ssh",
+      "title": "SSH uplink",
+      "subtitle": "Login via the Tailnet",
+      "kind": "command",
+      "expected": "local",
+      "command": "tailscale ssh root@{node}",
+      "notes": "Tailnet only. On the LAN: ssh root@{lan_host}"
+    },
+    {
+      "id": "opsat-mcp",
+      "title": "OPSAT MCP",
+      "subtitle": "stdio interface to the dashboard (dossiers, graph, tools, assistant)",
+      "kind": "command",
+      "expected": "local",
+      "command": "/opt/osint/bin/opsat-mcp",
+      "notes": "No destructive settings. API docs at /api/docs."
+    },
+    {
+      "id": "ollama",
+      "title": "Ollama",
+      "subtitle": "Local AI model for the assistant (fallback)",
+      "kind": "command",
+      "expected": "local",
+      "command": "ollama run qwen2.5:1.5b",
+      "notes": "Only 127.0.0.1:11434."
+    }
+  ],
+  "arsenal": [
+    {
+      "name": "sherlock",
+      "desc": "Searches a username across many public platforms.",
+      "example": "sherlock exampleuser",
+      "needs_session": false
+    },
+    {
+      "name": "maigret",
+      "desc": "Deep username search with report and sites matrix.",
+      "example": "maigret exampleuser --folder /opt/osint/runs",
+      "needs_session": false
+    },
+    {
+      "name": "holehe",
+      "desc": "Checks which services an e-mail address is registered with.",
+      "example": "holehe someone@example.com",
+      "needs_session": false
+    },
+    {
+      "name": "theHarvester",
+      "desc": "Collects e-mails, hosts and names from public sources.",
+      "example": "theHarvester -d example.com -b duckduckgo",
+      "needs_session": false
+    },
+    {
+      "name": "investigo",
+      "desc": "Fast username search (Go), a good first sweep.",
+      "example": "investigo exampleuser",
+      "needs_session": false
+    },
+    {
+      "name": "instaloader",
+      "desc": "Archives public Instagram profiles and posts.",
+      "example": "instaloader --no-pictures --no-videos exampleprofile",
+      "needs_session": false
+    },
+    {
+      "name": "crosslinked",
+      "desc": "Extracts employee names from public LinkedIn results.",
+      "example": "crosslinked -c \"Example Ltd\" -f \"{first}.{last}@example.com\"",
+      "needs_session": false
+    },
+    {
+      "name": "ghunt",
+      "desc": "Google account OSINT. Needs session cookies of a sock-puppet account.",
+      "example": "ghunt email someone@example.com",
+      "needs_session": true
+    },
+    {
+      "name": "yaseeker",
+      "desc": "Yandex account OSINT. Needs a valid session.",
+      "example": "yaseeker",
+      "needs_session": true
+    },
+    {
+      "name": "xingdumper",
+      "desc": "Finds employees on XING. Needs a valid session.",
+      "example": "xingdumper -c \"Example Ltd\"",
+      "needs_session": true
+    },
+    {
+      "name": "nmap",
+      "desc": "Port and service scan. Only against own or authorized targets.",
+      "example": "nmap -sV --top-ports 20 example.com",
+      "needs_session": false
+    },
+    {
+      "name": "masscan",
+      "desc": "Very fast port scan. Easy to overdo; only in own networks and with a limited rate.",
+      "example": "masscan -p80,443 192.0.2.0/24 --rate 1000",
+      "needs_session": false
+    },
+    {
+      "name": "whois",
+      "desc": "Lookup of public registration data for a domain or IP.",
+      "example": "whois example.com",
+      "needs_session": false
+    },
+    {
+      "name": "dnsrecon",
+      "desc": "DNS enumeration (standard, zone transfer attempt, brute force with wordlist).",
+      "example": "dnsrecon -d example.com -t std",
+      "needs_session": false
+    },
+    {
+      "name": "dnsenum",
+      "desc": "Classic DNS enumeration incl. dictionary under /usr/share/dnsenum.",
+      "example": "dnsenum example.com",
+      "needs_session": false
+    },
+    {
+      "name": "amass",
+      "desc": "Subdomain OSINT (OWASP). Passive enumeration first, active scans only with permission.",
+      "example": "amass enum -passive -d example.com",
+      "needs_session": false
+    },
+    {
+      "name": "subfinder",
+      "desc": "Fast passive subdomain discovery (ProjectDiscovery).",
+      "example": "subfinder -d example.com -silent",
+      "needs_session": false
+    },
+    {
+      "name": "httpx",
+      "desc": "Probes HTTP/HTTPS targets, status and title. The ProjectDiscovery binary, not the Python package.",
+      "example": "echo example.com | httpx -title -status-code -silent",
+      "needs_session": false
+    },
+    {
+      "name": "nuclei",
+      "desc": "Template scanner. Templates under /opt/osint/nuclei-templates (v10.5.2).",
+      "example": "nuclei -u https://example.com -t /opt/osint/nuclei-templates -tags tech -severity info",
+      "needs_session": false
+    },
+    {
+      "name": "whatweb",
+      "desc": "Detects web technologies, frameworks and typical fingerprints.",
+      "example": "whatweb example.com",
+      "needs_session": false
+    },
+    {
+      "name": "recon-ng",
+      "desc": "Modular recon framework (Debian package 5.1.2). Interactive shell.",
+      "example": "recon-ng",
+      "needs_session": false
+    },
+    {
+      "name": "exiftool",
+      "desc": "Reads and writes metadata in images and documents.",
+      "example": "exiftool /opt/osint/dossiers/Medien/file.jpg",
+      "needs_session": false
+    },
+    {
+      "name": "gobuster",
+      "desc": "Directory and DNS busting. Wordlists under /opt/osint/wordlists.",
+      "example": "gobuster dir -u https://example.com -w /opt/osint/wordlists/Discovery/Web-Content/common.txt",
+      "needs_session": false
+    },
+    {
+      "name": "ffuf",
+      "desc": "Fast web fuzzer. Same small SecLists selection as gobuster.",
+      "example": "ffuf -u https://example.com/FUZZ -w /opt/osint/wordlists/Discovery/Web-Content/common.txt",
+      "needs_session": false
+    },
+    {
+      "name": "nikto",
+      "desc": "Web server check for known misconfigurations. Only against own targets.",
+      "example": "nikto -h https://example.com",
+      "needs_session": false
+    },
+    {
+      "name": "sqlmap",
+      "desc": "Automatic SQL injection testing. Only against own, authorized applications.",
+      "example": "sqlmap -u 'https://example.com/?id=1' --batch --smart",
+      "needs_session": false
+    },
+    {
+      "name": "wafw00f",
+      "desc": "Detects and fingerprints a web application firewall.",
+      "example": "wafw00f https://example.com",
+      "needs_session": false
+    },
+    {
+      "name": "shodan",
+      "desc": "CLI for the Shodan index. Installed but not initialized yet: no API key configured (SETTINGS > KEYS).",
+      "example": "shodan host 8.8.8.8",
+      "needs_session": true
+    },
+    {
+      "name": "tshark",
+      "desc": "Packet analysis on the console (Wireshark). dumpcap is not setuid.",
+      "example": "tshark -i any -c 20 -Y dns",
+      "needs_session": false
+    },
+    {
+      "name": "john",
+      "desc": "CPU password cracker (John the Ripper 1.9.0). Works without OpenCL.",
+      "example": "john --wordlist=/opt/osint/wordlists/Passwords/Common-Credentials/10k-most-common.txt hash.txt",
+      "needs_session": false
+    },
+    {
+      "name": "hashcat",
+      "desc": "Hashcat v8.0.0 as official binary. This CT lacks an OpenCL ICD (PoCL skipped because of LLVM/disk space); use john for CPU cracking.",
+      "example": "hashcat -I",
+      "needs_session": false
+    }
+  ]
+}

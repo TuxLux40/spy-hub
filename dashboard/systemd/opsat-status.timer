@@ -1,0 +1,11 @@
+[Unit]
+Description=OPSAT service probe every 30 seconds
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=30s
+AccuracySec=5s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

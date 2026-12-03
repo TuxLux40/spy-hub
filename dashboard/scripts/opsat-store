@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""OPSAT app store runner: install / uninstall one entry of store/catalog.json.
+
+Runs as root inside an allowlisted dashboard job (systemd-run). Only ids from the
+curated catalog are accepted; recipe types map to fixed argv lists, nothing from the
+catalog is passed to a shell. Usage: opsat-store install|uninstall|status <id>
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(os.environ.get("OPSAT_ROOT", "/opt/osint/dashboard"))
+PREFIX = Path(os.environ.get("OPSAT_PREFIX", "/opt/osint"))
+CATALOG = ROOT / "store" / "catalog.json"
+STATE_DIR = Path(os.environ.get("OPSAT_STORE_STATE", "/var/lib/opsat/store"))
+STATE = STATE_DIR / "installed.json"
+SERVICES_D = STATE_DIR / "services.d"
+BIN = PREFIX / "bin"
+PIPX_HOME = PREFIX / "pipx"
+PIPX_BIN = PIPX_HOME / "bin"
+GOBIN = PREFIX / "tools" / "go" / "bin"
+APPS = PREFIX / "apps"
+MARK = "# opsat-store:"
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$")
+
+
+def say(msg: str) -> None:
+    print(f"==> {msg}", flush=True)
+
+
+def sh(argv: list[str], env: dict | None = None, cwd: str | None = None) -> None:
+    print("$ " + " ".join(argv), flush=True)
+    r = subprocess.run(argv, env={**os.environ, **(env or {})}, cwd=cwd)
+    if r.returncode != 0:
+        raise SystemExit(f"command failed ({r.returncode}): {argv[0]}")
+
+
+def load_catalog() -> dict:
+    return {a["id"]: a for a in json.loads(CATALOG.read_text())["apps"]}
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(st: dict) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True, mode=0o755)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=1))
+    os.chmod(tmp, 0o644)
+    tmp.replace(STATE)
+
+
+def bin_names(recipe: dict) -> list[str]:
+    out = []
+    for b in recipe.get("bins", []):
+        n = b if isinstance(b, str) else b["name"]
+        if not NAME_RE.match(n):
+            raise SystemExit(f"bad bin name in catalog: {n!r}")
+        out.append(n)
+    return out
+
+
+def wrapper(app_id: str, name: str, target: str, chdir: str | None = None) -> None:
+    p = BIN / name
+    if p.exists() and MARK not in p.read_text(errors="replace"):
+        say(f"{p} exists and was not created by the store; leaving it alone")
+        return
+    body = f"#!/usr/bin/env bash\n{MARK} {app_id}\nset -euo pipefail\n"
+    if chdir:
+        body += f'cd "{chdir}"\n'
+    body += f'exec {target} "$@"\n'
+    p.write_text(body)
+    os.chmod(p, 0o755)
+    say(f"wrapper {p}")
+
+
+def remove_wrappers(app_id: str, names: list[str]) -> None:
+    for n in names:
+        p = BIN / n
+        if p.exists() and f"{MARK} {app_id}" in p.read_text(errors="replace"):
+            p.unlink()
+            say(f"removed {p}")
+
+
+def tailnet_host() -> str:
+    try:
+        r = subprocess.run(["tailscale", "status", "--json"], capture_output=True, text=True, timeout=10)
+        return (json.loads(r.stdout).get("Self") or {}).get("DNSName", "").rstrip(".")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# ---------- recipe types ----------
+def pipx_env() -> dict:
+    return {"PIPX_HOME": str(PIPX_HOME), "PIPX_BIN_DIR": str(PIPX_BIN), "PIPX_MAN_DIR": str(PIPX_HOME / "man")}
+
+
+def install(app: dict) -> None:
+    r, aid = app["recipe"], app["id"]
+    t = r["type"]
+    BIN.mkdir(parents=True, exist_ok=True)
+    if t == "pipx":
+        if not shutil.which("pipx"):
+            sh(["apt-get", "install", "-y", "pipx"], {"DEBIAN_FRONTEND": "noninteractive"})
+        sh(["pipx", "install", "--force", r["spec"]], pipx_env())
+        for n in bin_names(r):
+            wrapper(aid, n, f'"{PIPX_BIN / n}"')
+    elif t == "apt":
+        sh(["apt-get", "update"], {"DEBIAN_FRONTEND": "noninteractive"})
+        sh(["apt-get", "install", "-y", "--no-install-recommends", *r["packages"]], {"DEBIAN_FRONTEND": "noninteractive"})
+    elif t == "go":
+        if not shutil.which("go"):
+            raise SystemExit("Go toolchain missing (apt install golang-go)")
+        GOBIN.mkdir(parents=True, exist_ok=True)
+        sh(["go", "install", "-v", r["module"]], {"GOBIN": str(GOBIN), "GOPATH": str(PREFIX / "tools" / "go"),
+                                                  "GOCACHE": "/root/.cache/go-build", "GOFLAGS": "-trimpath"})
+        for n in bin_names(r):
+            wrapper(aid, n, f'"{GOBIN / n}"')
+    elif t == "git_venv":
+        dest = APPS / aid
+        src, venv = dest / "src", dest / "venv"
+        dest.mkdir(parents=True, exist_ok=True)
+        if (src / ".git").exists():
+            sh(["git", "-C", str(src), "pull", "--ff-only"])
+        else:
+            sh(["git", "clone", "--depth", "1", r["repo"], str(src)])
+        sh([sys.executable, "-m", "venv", str(venv)])
+        sh([str(venv / "bin" / "pip"), "install", "--upgrade", "pip", "wheel", "setuptools"])
+        req = src / r.get("requirements", "requirements.txt")
+        if req.is_file():
+            sh([str(venv / "bin" / "pip"), "install", "-r", str(req)])
+        for b in r.get("bins", []):
+            script = src / b["script"]
+            wrapper(aid, b["name"], f'"{venv / "bin" / "python"}" "{script}"', str(src) if b.get("chdir") else None)
+        svc = r.get("service")
+        if svc:
+            install_service(app, venv, src, svc)
+    else:
+        raise SystemExit(f"unknown recipe type {t}")
+
+
+def install_service(app: dict, venv: Path, src: Path, svc: dict) -> None:
+    aid, port = app["id"], int(svc["port"])
+    unit = f"opsat-app-{aid}.service"
+    args = " ".join(a for a in svc.get("args", []) if re.match(r"^[A-Za-z0-9:./_=-]+$", a))
+    text = f"""[Unit]
+Description=OPSAT app: {app['title']} (store, loopback {port})
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=opsat-app-{aid}
+Environment=HOME=/var/lib/opsat-app-{aid}
+WorkingDirectory={src}
+ExecStart={venv}/bin/python {src / svc['script']} {args}
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+    Path(f"/etc/systemd/system/{unit}").write_text(text)
+    sh(["systemctl", "daemon-reload"])
+    sh(["systemctl", "enable", "--now", unit])
+    host = tailnet_host()
+    href = f"https://{host}:{port}/" if host else f"http://127.0.0.1:{port}/"
+    if host and shutil.which("tailscale"):
+        # additive: adds one HTTPS listener for this app, never resets existing serve config
+        sh(["tailscale", "serve", "--bg", f"--https={port}", f"http://127.0.0.1:{port}"])
+    SERVICES_D.mkdir(parents=True, exist_ok=True)
+    entry = {"id": aid, "title": app["title"], "subtitle": app.get("desc", ""), "kind": "web", "expected": "live",
+             "port": port, "href": href, "public_href": href, "public_note": "Tailnet only",
+             "probe": f"http://127.0.0.1:{port}/", "icon": app.get("icon", "app"), "source": "store", "unit": unit}
+    (SERVICES_D / f"{aid}.json").write_text(json.dumps(entry, indent=1))
+    say(f"registered web app {app['title']} at {href}")
+
+
+def uninstall(app: dict) -> None:
+    r, aid = app["recipe"], app["id"]
+    t = r["type"]
+    if t == "pipx":
+        sh(["pipx", "uninstall", r.get("package") or r["spec"]], pipx_env())
+    elif t == "apt":
+        sh(["apt-get", "remove", "-y", *r["packages"]], {"DEBIAN_FRONTEND": "noninteractive"})
+    elif t == "go":
+        for n in bin_names(r):
+            p = GOBIN / n
+            if p.exists():
+                p.unlink(); say(f"removed {p}")
+    elif t == "git_venv":
+        svc = r.get("service")
+        if svc:
+            unit = f"opsat-app-{aid}.service"
+            subprocess.run(["systemctl", "disable", "--now", unit])
+            Path(f"/etc/systemd/system/{unit}").unlink(missing_ok=True)
+            subprocess.run(["systemctl", "daemon-reload"])
+            if shutil.which("tailscale"):
+                subprocess.run(["tailscale", "serve", f"--https={int(svc['port'])}", "off"])
+            (SERVICES_D / f"{aid}.json").unlink(missing_ok=True)
+        dest = APPS / aid
+        if dest.is_dir() and dest.parent == APPS:
+            shutil.rmtree(dest); say(f"removed {dest}")
+    remove_wrappers(aid, bin_names(r))
+
+
+def main() -> None:
+    if len(sys.argv) != 3 or sys.argv[1] not in ("install", "uninstall") or not ID_RE.match(sys.argv[2]):
+        raise SystemExit("usage: opsat-store install|uninstall <id>")
+    action, aid = sys.argv[1], sys.argv[2]
+    apps = load_catalog()
+    if aid not in apps:
+        raise SystemExit(f"{aid}: not in the curated catalog")
+    app = apps[aid]
+    say(f"{action} {app['title']} ({app['recipe']['type']})")
+    st = load_state()
+    if action == "install":
+        install(app)
+        import datetime as dt
+        st[aid] = {"installed": dt.datetime.now().astimezone().isoformat(timespec="seconds"), "type": app["recipe"]["type"]}
+    else:
+        if aid not in st:
+            raise SystemExit(f"{aid} was not installed by the store; refusing to remove a system tool")
+        uninstall(app)
+        st.pop(aid, None)
+    save_state(st)
+    say("done")
+
+
+if __name__ == "__main__":
+    main()

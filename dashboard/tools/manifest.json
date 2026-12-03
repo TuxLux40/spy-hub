@@ -1,0 +1,1781 @@
+{
+ "schema": 1,
+ "about": "OPSAT tool manifest. One entry per CLI tool. Runnable tools get a form (inputs), a fixed argv template and a parser; the server validates every input and runs the argv without a shell. See docs/TOOLS-API.md.",
+ "phases": [
+  {
+   "id": "people",
+   "label": "People",
+   "desc": "E-mail addresses, names, employees, accounts of a person."
+  },
+  {
+   "id": "social",
+   "label": "Social",
+   "desc": "Usernames and public social media profiles."
+  },
+  {
+   "id": "domains",
+   "label": "Domains",
+   "desc": "Domains, subdomains, DNS and registration data."
+  },
+  {
+   "id": "network",
+   "label": "Network",
+   "desc": "Web servers, technologies, ports and services."
+  },
+  {
+   "id": "images",
+   "label": "Images",
+   "desc": "Metadata of images and documents."
+  },
+  {
+   "id": "other",
+   "label": "Other",
+   "desc": "Tools outside the OSINT phases (password cracking, packet capture)."
+  }
+ ],
+ "tools": [
+  {
+   "id": "holehe",
+   "name": "holehe",
+   "bin": "holehe",
+   "phase": "people",
+   "desc": "Checks which online services an e-mail address is registered with (password-reset and sign-up endpoints). Only for addresses you are allowed to research.",
+   "docs": "https://github.com/megadose/holehe",
+   "usage": "holehe --only-used <email>",
+   "version": {
+    "pkg": "holehe"
+   },
+   "inputs": [
+    {
+     "name": "email",
+     "label": "E-mail address",
+     "type": "email",
+     "required": true,
+     "placeholder": "someone@example.com"
+    }
+   ],
+   "argv": [
+    "holehe",
+    "--only-used",
+    "--no-color",
+    "--no-clear",
+    "-T",
+    "15",
+    "{email}"
+   ],
+   "timeout": 300,
+   "parser": "holehe",
+   "when": "You have an e-mail address and want to know which services it is registered with.",
+   "results": "A hit means the address is registered there, nothing more. No hit can also mean the service hides it."
+  },
+  {
+   "id": "socialscan",
+   "name": "socialscan",
+   "bin": "socialscan",
+   "phase": "people",
+   "desc": "Checks whether an e-mail address or username is in use on GitHub, GitLab, Instagram, Pinterest, Reddit, Twitter, Tumblr and Firefox.",
+   "docs": "https://github.com/iojw/socialscan",
+   "usage": "socialscan <email-or-username>",
+   "version": {
+    "pkg": "socialscan"
+   },
+   "inputs": [
+    {
+     "name": "query",
+     "label": "E-mail or username",
+     "type": "email_or_username",
+     "required": true,
+     "placeholder": "exampleuser"
+    }
+   ],
+   "argv": [
+    "socialscan",
+    "--json",
+    "{workdir}/socialscan.json",
+    "{query}"
+   ],
+   "timeout": 180,
+   "parser": "socialscan",
+   "when": "Quick check whether an e-mail or username is taken on the major platforms.",
+   "results": "'Taken' means an account exists. 'Available' means it does not. Treat both as unverified."
+  },
+  {
+   "id": "crosslinked",
+   "name": "CrossLinked",
+   "bin": "crosslinked",
+   "phase": "people",
+   "desc": "Collects employee names of a company from public Google/Bing results for LinkedIn profiles (no LinkedIn login) and builds e-mail addresses from a pattern. Search engines often rate-limit, so empty results are common.",
+   "docs": "https://github.com/m8sec/CrossLinked",
+   "usage": "crosslinked -f '{first}.{last}@example.com' \"Example Ltd\"",
+   "version": {
+    "pkg": "crosslinked"
+   },
+   "inputs": [
+    {
+     "name": "company",
+     "label": "Company name",
+     "type": "company",
+     "required": true,
+     "placeholder": "Example Ltd"
+    },
+    {
+     "name": "domain",
+     "label": "Mail domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    },
+    {
+     "name": "format",
+     "label": "Address pattern",
+     "type": "choice",
+     "default": "first.last",
+     "options": [
+      {
+       "value": "first.last",
+       "label": "first.last@",
+       "argv": [
+        "{first}.{last}"
+       ]
+      },
+      {
+       "value": "flast",
+       "label": "flast@",
+       "argv": [
+        "{f}{last}"
+       ]
+      },
+      {
+       "value": "firstl",
+       "label": "firstl@",
+       "argv": [
+        "{first}{l}"
+       ]
+      },
+      {
+       "value": "first",
+       "label": "first@",
+       "argv": [
+        "{first}"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "crosslinked",
+    "-t",
+    "15",
+    "-j",
+    "1",
+    "-o",
+    "{workdir}/names",
+    "-f",
+    "{format}@{domain}",
+    "{company}"
+   ],
+   "timeout": 300,
+   "parser": "crosslinked",
+   "when": "You research a company and need employee names and the e-mail pattern.",
+   "results": "Names come from public search snippets and may be outdated. Empty output is common (rate limits)."
+  },
+  {
+   "id": "ghunt",
+   "name": "GHunt",
+   "bin": "ghunt",
+   "phase": "people",
+   "desc": "Google account OSINT (Gmail, Maps, Calendar, ...).",
+   "docs": "https://github.com/mxrch/GHunt",
+   "usage": "ghunt email someone@example.com",
+   "version": {
+    "pkg": "ghunt"
+   },
+   "inputs": [
+    {
+     "name": "email",
+     "label": "Google e-mail address",
+     "type": "email",
+     "required": true,
+     "placeholder": "someone@gmail.com"
+    }
+   ],
+   "argv": [
+    "ghunt",
+    "email",
+    "--json",
+    "{workdir}/ghunt.json",
+    "{email}"
+   ],
+   "timeout": 240,
+   "parser": "raw",
+   "when": "You have a Gmail/Google address and want the public Google account data (name, photos, Maps reviews, calendar).",
+   "results": "Account details GHunt could read. Needs a logged-in GHunt session on the node (ghunt login in the TERMINAL); without it the run fails and says so."
+  },
+  {
+   "id": "yaseeker",
+   "name": "YaSeeker",
+   "bin": "python3",
+   "phase": "people",
+   "desc": "Yandex account OSINT by login or e-mail.",
+   "docs": "https://github.com/HowToFind-bot/YaSeeker",
+   "usage": "yaseeker",
+   "version": {
+    "git": "/opt/osint/tools/YaSeeker"
+   },
+   "inputs": [
+    {
+     "name": "login",
+     "label": "Yandex login or e-mail",
+     "type": "email_or_username",
+     "required": true,
+     "placeholder": "exampleuser"
+    }
+   ],
+   "argv": [
+    "python3",
+    "/opt/osint/tools/YaSeeker/ya_seeker.py",
+    "{login}"
+   ],
+   "timeout": 180,
+   "parser": "plus_links",
+   "when": "You have a Yandex login or e-mail and want the public Yandex profiles behind it.",
+   "results": "Yandex services with a public profile for that login. Some need a logged-in Yandex session on the node."
+  },
+  {
+   "id": "xingdumper",
+   "name": "XingDumper",
+   "bin": "xingdumper",
+   "phase": "people",
+   "desc": "Lists employees of a company on XING.",
+   "docs": "https://github.com/l4rm4nd/XingDumper",
+   "usage": "xingdumper -c \"Example Ltd\"",
+   "version": {
+    "git": "/opt/osint/tools/XingDumper"
+   },
+   "inputs": [
+    {
+     "name": "url",
+     "label": "XING company page",
+     "type": "public_target",
+     "required": true,
+     "placeholder": "https://www.xing.com/pages/example"
+    },
+    {
+     "name": "count",
+     "label": "Employees",
+     "type": "int",
+     "default": 100,
+     "min": 1,
+     "max": 2999
+    }
+   ],
+   "argv": [
+    "xingdumper",
+    "--url",
+    "{url}",
+    "--count",
+    "{count}",
+    "--output-json",
+    "{workdir}/xing.json"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You want the employee list of a company from its XING page.",
+   "results": "Names and titles of employees. XING requires a logged-in session; without it the run fails and says so."
+  },
+  {
+   "id": "sherlock",
+   "name": "Sherlock",
+   "bin": "sherlock",
+   "phase": "social",
+   "desc": "Searches a username on about 400 public platforms and lists the profiles that exist.",
+   "docs": "https://github.com/sherlock-project/sherlock",
+   "usage": "sherlock <username>",
+   "version": {
+    "pkg": "sherlock_project"
+   },
+   "inputs": [
+    {
+     "name": "username",
+     "label": "Username",
+     "type": "username",
+     "required": true,
+     "placeholder": "exampleuser"
+    }
+   ],
+   "argv": [
+    "sherlock",
+    "--print-found",
+    "--no-color",
+    "--timeout",
+    "15",
+    "--folderoutput",
+    "{workdir}",
+    "--",
+    "{username}"
+   ],
+   "timeout": 600,
+   "parser": "plus_links",
+   "when": "You have a username and want to find the same handle on other platforms.",
+   "results": "Each row is a URL that answered as an existing profile. Same name does not mean same person."
+  },
+  {
+   "id": "maigret",
+   "name": "Maigret",
+   "bin": "maigret",
+   "phase": "social",
+   "desc": "Username search with profile details (name, bio, IDs) on the most popular sites of a large site database.",
+   "docs": "https://github.com/soxoj/maigret",
+   "usage": "maigret <username> --top-sites 500",
+   "version": {
+    "pkg": "maigret"
+   },
+   "inputs": [
+    {
+     "name": "username",
+     "label": "Username",
+     "type": "username",
+     "required": true,
+     "placeholder": "exampleuser"
+    },
+    {
+     "name": "sites",
+     "label": "Sites",
+     "type": "choice",
+     "default": "200",
+     "options": [
+      {
+       "value": "100",
+       "label": "Top 100 (fast)"
+      },
+      {
+       "value": "200",
+       "label": "Top 200"
+      },
+      {
+       "value": "500",
+       "label": "Top 500 (slow)"
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "maigret",
+    "{username}",
+    "--top-sites",
+    "{sites}",
+    "--no-recursion",
+    "--no-color",
+    "--no-progressbar",
+    "--timeout",
+    "15",
+    "-J",
+    "simple",
+    "--folderoutput",
+    "{workdir}"
+   ],
+   "timeout": 900,
+   "parser": "maigret",
+   "when": "Like Sherlock, but you also want profile details and linked IDs.",
+   "results": "Rows are profiles with extracted name, bio and IDs. Check the source before you trust a match."
+  },
+  {
+   "id": "investigo",
+   "name": "Investigo",
+   "bin": "investigo",
+   "phase": "social",
+   "desc": "Fast username sweep in Go over the Sherlock site list. A good first pass.",
+   "docs": "https://github.com/tdh8316/Investigo",
+   "usage": "investigo <username>",
+   "version": {
+    "git": "/opt/osint/tools/Investigo"
+   },
+   "inputs": [
+    {
+     "name": "username",
+     "label": "Username",
+     "type": "username",
+     "required": true,
+     "placeholder": "exampleuser"
+    }
+   ],
+   "argv": [
+    "investigo",
+    "--no-color",
+    "--timeout",
+    "15",
+    "--results",
+    "{workdir}",
+    "{username}"
+   ],
+   "timeout": 600,
+   "parser": "plus_links",
+   "when": "First fast pass for a username before the slower tools.",
+   "results": "A list of profile URLs that exist. False positives happen."
+  },
+  {
+   "id": "instaloader",
+   "name": "Instaloader",
+   "bin": "instaloader",
+   "phase": "social",
+   "desc": "Reads the public metadata of an Instagram profile (name, bio, counts, links) without login and without downloading media. Instagram rate-limits anonymous requests.",
+   "docs": "https://instaloader.github.io/",
+   "usage": "instaloader --no-pictures --no-videos --no-posts <profile>",
+   "version": {
+    "pkg": "instaloader"
+   },
+   "inputs": [
+    {
+     "name": "profile",
+     "label": "Instagram profile",
+     "type": "username",
+     "required": true,
+     "placeholder": "instagram"
+    }
+   ],
+   "argv": [
+    "instaloader",
+    "--no-pictures",
+    "--no-videos",
+    "--no-video-thumbnails",
+    "--no-posts",
+    "--no-profile-pic",
+    "--no-captions",
+    "--no-compress-json",
+    "--dirname-pattern={workdir}",
+    "--",
+    "{profile}"
+   ],
+   "timeout": 180,
+   "parser": "instaloader",
+   "when": "You need the public facts of one Instagram profile.",
+   "results": "Shows name, bio, follower counts and links. Private profiles show almost nothing."
+  },
+  {
+   "id": "theharvester",
+   "name": "theHarvester",
+   "bin": "theHarvester",
+   "phase": "domains",
+   "desc": "Collects hosts, e-mail addresses, IPs and URLs of a domain from public sources (certificate logs, search engines, passive DNS).",
+   "docs": "https://github.com/laramies/theHarvester",
+   "usage": "theHarvester -d example.com -b crtsh,hackertarget",
+   "version": {
+    "pkg": "theharvester"
+   },
+   "inputs": [
+    {
+     "name": "domain",
+     "label": "Domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    },
+    {
+     "name": "sources",
+     "label": "Sources",
+     "type": "choice",
+     "default": "passive",
+     "options": [
+      {
+       "value": "passive",
+       "label": "Free passive set",
+       "argv": [
+        "crtsh,hackertarget,rapiddns,certspotter,otx,urlscan,subdomaincenter"
+       ]
+      },
+      {
+       "value": "search",
+       "label": "Search engines",
+       "argv": [
+        "duckduckgo,yahoo,mojeek,brave"
+       ]
+      },
+      {
+       "value": "crtsh",
+       "label": "crt.sh only",
+       "argv": [
+        "crtsh"
+       ]
+      },
+      {
+       "value": "wayback",
+       "label": "Wayback archive",
+       "argv": [
+        "waybackarchive"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "limit",
+     "label": "Result limit",
+     "type": "int",
+     "default": 300,
+     "min": 10,
+     "max": 1000
+    }
+   ],
+   "argv": [
+    "theHarvester",
+    "-d",
+    "{domain}",
+    "-b",
+    "{sources}",
+    "-l",
+    "{limit}",
+    "-f",
+    "{workdir}/harvest"
+   ],
+   "timeout": 600,
+   "parser": "theharvester",
+   "when": "You research a domain and want hosts, e-mails and URLs from public sources.",
+   "results": "Sections list hosts, addresses and IPs. More sources give more noise."
+  },
+  {
+   "id": "subfinder",
+   "name": "subfinder",
+   "bin": "subfinder",
+   "phase": "domains",
+   "desc": "Passive subdomain discovery from public sources (ProjectDiscovery).",
+   "docs": "https://github.com/projectdiscovery/subfinder",
+   "usage": "subfinder -d example.com -silent",
+   "version": {
+    "cmd": [
+     "subfinder",
+     "-version"
+    ],
+    "re": "v(\\d+\\.\\d+\\.\\d+)"
+   },
+   "inputs": [
+    {
+     "name": "domain",
+     "label": "Domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    }
+   ],
+   "argv": [
+    "subfinder",
+    "-d",
+    "{domain}",
+    "-silent",
+    "-oJ",
+    "-nc",
+    "-timeout",
+    "20",
+    "-max-time",
+    "8"
+   ],
+   "timeout": 600,
+   "parser": "subfinder",
+   "when": "You want the subdomains of a domain without touching it.",
+   "results": "A list of names seen in public data. Not every name is still live."
+  },
+  {
+   "id": "amass",
+   "name": "Amass",
+   "bin": "amass",
+   "phase": "domains",
+   "desc": "OWASP Amass, passive subdomain enumeration only (no brute force, no active probing). Runs about 4 minutes, then lists the names it found.",
+   "docs": "https://github.com/owasp-amass/amass",
+   "usage": "amass enum -passive -d example.com",
+   "version": {
+    "cmd": [
+     "amass",
+     "-version"
+    ],
+    "re": "v?(\\d+\\.\\d+\\.\\d+)"
+   },
+   "inputs": [
+    {
+     "name": "domain",
+     "label": "Domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    }
+   ],
+   "argv": [
+    "amass",
+    "enum",
+    "-passive",
+    "-d",
+    "{domain}",
+    "-timeout",
+    "4",
+    "-silent",
+    "-nocolor"
+   ],
+   "timeout": 420,
+   "parser": "amass",
+   "then": [
+    "amass",
+    "subs",
+    "-names",
+    "-d",
+    "{domain}"
+   ],
+   "when": "You want a deeper passive subdomain list and can wait a few minutes.",
+   "results": "Subdomains found in public sources. No active probing was done."
+  },
+  {
+   "id": "dnsrecon",
+   "name": "DNSRecon",
+   "bin": "dnsrecon",
+   "phase": "domains",
+   "desc": "Standard DNS enumeration: SOA, NS, MX, A/AAAA, TXT, SPF and SRV records, zone transfer check.",
+   "docs": "https://github.com/darkoperator/dnsrecon",
+   "usage": "dnsrecon -d example.com -t std",
+   "version": {
+    "deb": "dnsrecon"
+   },
+   "inputs": [
+    {
+     "name": "domain",
+     "label": "Domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    }
+   ],
+   "argv": [
+    "dnsrecon",
+    "-d",
+    "{domain}",
+    "-t",
+    "std",
+    "-j",
+    "{workdir}/dnsrecon.json"
+   ],
+   "timeout": 300,
+   "parser": "dnsrecon",
+   "when": "You want the main DNS records of a domain in one go.",
+   "results": "Each row is a record (type, name, value). A successful zone transfer would be a finding."
+  },
+  {
+   "id": "dnsenum",
+   "name": "dnsenum",
+   "bin": "dnsenum",
+   "phase": "domains",
+   "desc": "Classic DNS enumeration: host, NS and MX records, zone transfer attempt and a subdomain wordlist check.",
+   "docs": "https://github.com/SparrowOchon/dnsenum2",
+   "usage": "dnsenum --noreverse example.com",
+   "version": {
+    "deb": "dnsenum"
+   },
+   "inputs": [
+    {
+     "name": "domain",
+     "label": "Domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    },
+    {
+     "name": "words",
+     "label": "Subdomain check",
+     "type": "choice",
+     "default": "quick",
+     "options": [
+      {
+       "value": "quick",
+       "label": "Quick (about 20 common names)",
+       "argv": [
+        "{workdir}/words.txt"
+       ]
+      },
+      {
+       "value": "full",
+       "label": "Full dns.txt list (about 1,500 names, slow)",
+       "argv": [
+        "/usr/share/dnsenum/dns.txt"
+       ]
+      }
+     ]
+    }
+   ],
+   "prepare": {
+    "words.txt": "www\nmail\nwebmail\nsmtp\nimap\npop\nmx\nns1\nns2\nvpn\napi\ndev\nstaging\ntest\nportal\nadmin\nblog\nshop\ncdn\nautodiscover\nremote\nftp\n"
+   },
+   "argv": [
+    "dnsenum",
+    "--nocolor",
+    "--noreverse",
+    "--threads",
+    "5",
+    "-f",
+    "{words}",
+    "{domain}"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You want DNS records plus a small subdomain wordlist check.",
+   "results": "Rows are hosts and records. Wordlist hits are live names."
+  },
+  {
+   "id": "whois",
+   "name": "whois",
+   "bin": "whois",
+   "phase": "domains",
+   "desc": "Public registration data of a domain or IP address.",
+   "docs": "https://manpages.debian.org/trixie/whois/whois.1.en.html",
+   "usage": "whois example.com",
+   "version": {
+    "deb": "whois"
+   },
+   "inputs": [
+    {
+     "name": "query",
+     "label": "Domain or IP",
+     "type": "domain_or_ip",
+     "required": true,
+     "placeholder": "example.com"
+    }
+   ],
+   "argv": [
+    "whois",
+    "--",
+    "{query}"
+   ],
+   "timeout": 60,
+   "parser": "whois",
+   "when": "You want to know who registered a domain or owns an IP range.",
+   "results": "Registrar, dates, name servers and, if not redacted, the registrant."
+  },
+  {
+   "id": "dig",
+   "name": "dig",
+   "bin": "dig",
+   "phase": "domains",
+   "desc": "DNS lookup of one record type (or reverse lookup for an IP).",
+   "docs": "https://manpages.debian.org/trixie/bind9-dnsutils/dig.1.en.html",
+   "usage": "dig example.com MX",
+   "version": {
+    "deb": "bind9-dnsutils"
+   },
+   "inputs": [
+    {
+     "name": "name",
+     "label": "Name or IP",
+     "type": "domain_or_ip",
+     "required": true,
+     "placeholder": "example.com"
+    },
+    {
+     "name": "rtype",
+     "label": "Record type",
+     "type": "choice",
+     "default": "A",
+     "options": [
+      {
+       "value": "A",
+       "label": "A"
+      },
+      {
+       "value": "AAAA",
+       "label": "AAAA"
+      },
+      {
+       "value": "MX",
+       "label": "MX"
+      },
+      {
+       "value": "TXT",
+       "label": "TXT"
+      },
+      {
+       "value": "NS",
+       "label": "NS"
+      },
+      {
+       "value": "SOA",
+       "label": "SOA"
+      },
+      {
+       "value": "CNAME",
+       "label": "CNAME"
+      },
+      {
+       "value": "CAA",
+       "label": "CAA"
+      },
+      {
+       "value": "PTR",
+       "label": "PTR (IP)"
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "dig",
+    "+noall",
+    "+answer",
+    "+time=3",
+    "+tries=2",
+    "{name}",
+    "{rtype}"
+   ],
+   "argv_ip": [
+    "dig",
+    "+noall",
+    "+answer",
+    "+time=3",
+    "+tries=2",
+    "-x",
+    "{name}"
+   ],
+   "timeout": 30,
+   "parser": "dig",
+   "when": "You need one specific DNS record, e.g. MX or TXT.",
+   "results": "Rows are the answer records. Empty means the record does not exist."
+  },
+  {
+   "id": "recon-ng",
+   "name": "recon-ng",
+   "bin": "recon-cli",
+   "phase": "domains",
+   "desc": "Modular recon framework with workspaces and a module marketplace.",
+   "docs": "https://github.com/lanmaster53/recon-ng/wiki",
+   "usage": "recon-ng",
+   "version": {
+    "deb": "recon-ng"
+   },
+   "inputs": [
+    {
+     "name": "domain",
+     "label": "Domain",
+     "type": "domain",
+     "required": true,
+     "placeholder": "example.com"
+    },
+    {
+     "name": "module",
+     "label": "Module (no API key needed)",
+     "type": "choice",
+     "default": "hackertarget",
+     "options": [
+      {
+       "value": "hackertarget",
+       "label": "HackerTarget hosts",
+       "argv": [
+        "recon/domains-hosts/hackertarget"
+       ]
+      },
+      {
+       "value": "crtsh",
+       "label": "Certificate transparency (crt.sh)",
+       "argv": [
+        "recon/domains-hosts/certificate_transparency"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "recon-cli",
+    "-w",
+    "opsat",
+    "-m",
+    "{module}",
+    "-o",
+    "SOURCE={domain}",
+    "-x"
+   ],
+   "timeout": 300,
+   "parser": "raw",
+   "when": "You want hosts of a domain from recon-ng's keyless modules.",
+   "results": "Hosts recon-ng found for the domain."
+  },
+  {
+   "id": "httpx",
+   "name": "httpx",
+   "bin": "httpx",
+   "phase": "network",
+   "desc": "Probes a public web host: status, title, web server, IPs, CDN and detected technologies (one normal page request).",
+   "docs": "https://github.com/projectdiscovery/httpx",
+   "usage": "httpx -u example.com -title -sc -td",
+   "version": {
+    "cmd": [
+     "httpx",
+     "-version"
+    ],
+    "re": "v(\\d+\\.\\d+\\.\\d+)"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Host or URL",
+     "type": "public_target",
+     "required": true,
+     "placeholder": "example.com"
+    }
+   ],
+   "argv": [
+    "httpx",
+    "-u",
+    "{target}",
+    "-json",
+    "-title",
+    "-sc",
+    "-td",
+    "-server",
+    "-ip",
+    "-cdn",
+    "-silent",
+    "-nc",
+    "-timeout",
+    "15"
+   ],
+   "timeout": 120,
+   "parser": "httpx",
+   "when": "You want to know what a public web host runs and whether it answers.",
+   "results": "Status code, page title, server, IPs, CDN and detected technologies."
+  },
+  {
+   "id": "whatweb",
+   "name": "WhatWeb",
+   "bin": "whatweb",
+   "phase": "network",
+   "desc": "Fingerprints the technologies of a public website (CMS, frameworks, server, analytics) with stealthy aggression level 1.",
+   "docs": "https://github.com/urbanadventurer/WhatWeb",
+   "usage": "whatweb example.com",
+   "version": {
+    "deb": "whatweb"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Host or URL",
+     "type": "public_target",
+     "required": true,
+     "placeholder": "example.com"
+    }
+   ],
+   "argv": [
+    "whatweb",
+    "--color=never",
+    "-a",
+    "1",
+    "--log-json={workdir}/whatweb.json",
+    "{target}"
+   ],
+   "timeout": 120,
+   "parser": "whatweb",
+   "when": "You want to fingerprint the technology behind a public website.",
+   "results": "A list of detected CMS, frameworks and server software."
+  },
+  {
+   "id": "wafw00f",
+   "name": "wafw00f",
+   "bin": "wafw00f",
+   "phase": "network",
+   "desc": "Detects a web application firewall.",
+   "docs": "https://github.com/EnableSecurity/wafw00f",
+   "usage": "wafw00f https://example.com",
+   "version": {
+    "deb": "wafw00f"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Own target (host or IP)",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "scanme.nmap.org or 192.168.1.10"
+    },
+    {
+     "name": "scheme",
+     "label": "Protocol",
+     "type": "choice",
+     "default": "https",
+     "options": [
+      {
+       "value": "https",
+       "label": "HTTPS"
+      },
+      {
+       "value": "http",
+       "label": "HTTP"
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "wafw00f",
+    "{scheme}://{target}"
+   ],
+   "timeout": 120,
+   "parser": "raw",
+   "when": "You want to know whether an own web server sits behind a WAF.",
+   "results": "The detected WAF, or none. Active test: own targets only."
+  },
+  {
+   "id": "nmap",
+   "name": "Nmap",
+   "bin": "nmap",
+   "phase": "network",
+   "desc": "Port and service scanner. Connects to the ports of a host and reports which ones are open and what runs behind them.",
+   "docs": "https://nmap.org/book/man.html",
+   "usage": "nmap -sT --top-ports 1000 -Pn <host>",
+   "version": {
+    "deb": "nmap"
+   },
+   "when": "You want to see which ports and services a host offers (own or public).",
+   "results": "Open ports with service names. With the service profile also product and version. Closed or filtered ports are hidden.",
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Target",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "scanme.nmap.org, 192.168.1.10 or 10.0.0.0/24"
+    },
+    {
+     "name": "profile",
+     "label": "Scan profile",
+     "type": "choice",
+     "default": "default",
+     "options": [
+      {
+       "value": "quick",
+       "label": "Quick (top 100 ports)",
+       "argv": [
+        "--top-ports=100"
+       ],
+       "argv_ports": [
+        "-T4"
+       ]
+      },
+      {
+       "value": "default",
+       "label": "Default (top 1000 ports)",
+       "argv": [
+        "--top-ports=1000"
+       ],
+       "argv_ports": [
+        "-T3"
+       ]
+      },
+      {
+       "value": "service",
+       "label": "Service versions (-sV)",
+       "argv": [
+        "-sV"
+       ],
+       "argv_ports": [
+        "-sV"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "ports",
+     "label": "Ports (optional)",
+     "type": "ports",
+     "placeholder": "22,80,443 or 1-1024"
+    }
+   ],
+   "argv": [
+    "nmap",
+    "-sT",
+    "-Pn",
+    "--open",
+    "--max-retries",
+    "2",
+    "--host-timeout",
+    "180s",
+    "{profile}",
+    "{@ports}",
+    "{target}"
+   ],
+   "timeout": 240,
+   "parser": "nmap"
+  },
+  {
+   "id": "nuclei",
+   "name": "Nuclei",
+   "bin": "nuclei",
+   "phase": "network",
+   "desc": "Template-based vulnerability scanner.",
+   "docs": "https://docs.projectdiscovery.io/tools/nuclei",
+   "usage": "nuclei -u https://example.com -tags tech -severity info",
+   "version": {
+    "cmd": [
+     "nuclei",
+     "-version"
+    ],
+    "re": "v(\\d+\\.\\d+\\.\\d+)"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Own target (host or IP)",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "scanme.nmap.org or 192.168.1.10"
+    },
+    {
+     "name": "scheme",
+     "label": "Protocol",
+     "type": "choice",
+     "default": "https",
+     "options": [
+      {
+       "value": "https",
+       "label": "HTTPS"
+      },
+      {
+       "value": "http",
+       "label": "HTTP"
+      }
+     ]
+    },
+    {
+     "name": "scan",
+     "label": "Scan",
+     "type": "choice",
+     "default": "tech",
+     "options": [
+      {
+       "value": "tech",
+       "label": "Technologies (info, light)",
+       "argv": [
+        "tech"
+       ]
+      },
+      {
+       "value": "exposure",
+       "label": "Exposures and misconfigurations",
+       "argv": [
+        "exposure,misconfig"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "nuclei",
+    "-u",
+    "{scheme}://{target}",
+    "-tags",
+    "{scan}",
+    "-silent",
+    "-nc",
+    "-duc",
+    "-rl",
+    "20"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You want template-based checks of an own web server.",
+   "results": "One line per matched template with severity. Active test: own targets only."
+  },
+  {
+   "id": "nikto",
+   "name": "Nikto",
+   "bin": "nikto",
+   "phase": "network",
+   "desc": "Web server scanner for dangerous files and misconfigurations.",
+   "docs": "https://github.com/sullo/nikto",
+   "usage": "nikto -h https://example.com",
+   "version": {
+    "cmd": [
+     "nikto",
+     "-Version"
+    ],
+    "re": "(\\d+\\.\\d+\\.\\d+)"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Own target (host or IP)",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "scanme.nmap.org or 192.168.1.10"
+    },
+    {
+     "name": "scheme",
+     "label": "Protocol",
+     "type": "choice",
+     "default": "https",
+     "options": [
+      {
+       "value": "https",
+       "label": "HTTPS"
+      },
+      {
+       "value": "http",
+       "label": "HTTP"
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "nikto",
+    "-h",
+    "{scheme}://{target}",
+    "-ask",
+    "no",
+    "-nointeractive",
+    "-maxtime",
+    "300s"
+   ],
+   "timeout": 420,
+   "parser": "raw",
+   "when": "You want a web server misconfiguration scan of an own server.",
+   "results": "Findings per line (+). Active test: own targets only."
+  },
+  {
+   "id": "gobuster",
+   "name": "Gobuster",
+   "bin": "gobuster",
+   "phase": "network",
+   "desc": "Directory, file and DNS brute forcing.",
+   "docs": "https://github.com/OJ/gobuster",
+   "usage": "gobuster dir -u https://example.com -w <wordlist>",
+   "version": {
+    "deb": "gobuster"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Own target (host or IP)",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "scanme.nmap.org or 192.168.1.10"
+    },
+    {
+     "name": "scheme",
+     "label": "Protocol",
+     "type": "choice",
+     "default": "https",
+     "options": [
+      {
+       "value": "https",
+       "label": "HTTPS"
+      },
+      {
+       "value": "http",
+       "label": "HTTP"
+      }
+     ]
+    },
+    {
+     "name": "wordlist",
+     "label": "Wordlist",
+     "type": "choice",
+     "default": "common",
+     "options": [
+      {
+       "value": "common",
+       "label": "common.txt (about 4,700 paths)",
+       "argv": [
+        "/opt/osint/wordlists/Discovery/Web-Content/common.txt"
+       ]
+      },
+      {
+       "value": "dirs",
+       "label": "raft-small directories",
+       "argv": [
+        "/opt/osint/wordlists/Discovery/Web-Content/raft-small-directories-lowercase.txt"
+       ]
+      },
+      {
+       "value": "files",
+       "label": "raft-small files",
+       "argv": [
+        "/opt/osint/wordlists/Discovery/Web-Content/raft-small-files-lowercase.txt"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "gobuster",
+    "dir",
+    "-q",
+    "--no-color",
+    "-t",
+    "10",
+    "-u",
+    "{scheme}://{target}",
+    "-w",
+    "{wordlist}"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You want hidden paths on an own web server.",
+   "results": "Paths that answered, with status code. Active test: own targets only."
+  },
+  {
+   "id": "ffuf",
+   "name": "ffuf",
+   "bin": "ffuf",
+   "phase": "network",
+   "desc": "Fast web fuzzer.",
+   "docs": "https://github.com/ffuf/ffuf",
+   "usage": "ffuf -u https://example.com/FUZZ -w <wordlist>",
+   "version": {
+    "deb": "ffuf"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Own target (host or IP)",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "scanme.nmap.org or 192.168.1.10"
+    },
+    {
+     "name": "scheme",
+     "label": "Protocol",
+     "type": "choice",
+     "default": "https",
+     "options": [
+      {
+       "value": "https",
+       "label": "HTTPS"
+      },
+      {
+       "value": "http",
+       "label": "HTTP"
+      }
+     ]
+    },
+    {
+     "name": "wordlist",
+     "label": "Wordlist",
+     "type": "choice",
+     "default": "common",
+     "options": [
+      {
+       "value": "common",
+       "label": "common.txt (about 4,700 paths)",
+       "argv": [
+        "/opt/osint/wordlists/Discovery/Web-Content/common.txt"
+       ]
+      },
+      {
+       "value": "dirs",
+       "label": "raft-small directories",
+       "argv": [
+        "/opt/osint/wordlists/Discovery/Web-Content/raft-small-directories-lowercase.txt"
+       ]
+      },
+      {
+       "value": "files",
+       "label": "raft-small files",
+       "argv": [
+        "/opt/osint/wordlists/Discovery/Web-Content/raft-small-files-lowercase.txt"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "ffuf",
+    "-s",
+    "-noninteractive",
+    "-t",
+    "10",
+    "-u",
+    "{scheme}://{target}/FUZZ",
+    "-w",
+    "{wordlist}"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You want to fuzz paths on an own web server.",
+   "results": "Words that gave a response. Active test: own targets only."
+  },
+  {
+   "id": "masscan",
+   "name": "Masscan",
+   "bin": "masscan",
+   "phase": "network",
+   "desc": "Fast port scanner for own networks. Needs CAP_NET_RAW (or root); without it the run fails and says so. Rate-limited and capped at /24.",
+   "docs": "https://github.com/robertdavidgraham/masscan",
+   "usage": "masscan -p80,443 192.168.1.0/24 --rate 100",
+   "version": {
+    "deb": "masscan"
+   },
+   "inputs": [
+    {
+     "name": "target",
+     "label": "Own target (host, IP or /24)",
+     "type": "own_host",
+     "required": true,
+     "placeholder": "192.168.1.0/24 or scanme.nmap.org"
+    },
+    {
+     "name": "ports",
+     "label": "Ports",
+     "type": "ports",
+     "required": true,
+     "default": "80,443",
+     "placeholder": "80,443 or 1-1024"
+    },
+    {
+     "name": "rate",
+     "label": "Packets per second",
+     "type": "int",
+     "default": 100,
+     "min": 1,
+     "max": 1000
+    }
+   ],
+   "argv": [
+    "masscan",
+    "-p",
+    "{ports}",
+    "--rate",
+    "{rate}",
+    "--wait",
+    "0",
+    "-oL",
+    "{workdir}/masscan.txt",
+    "{target}"
+   ],
+   "timeout": 300,
+   "parser": "raw",
+   "when": "You need a fast port sweep of an own network or host.",
+   "results": "Open ports per host. Active scan: own targets only."
+  },
+  {
+   "id": "sqlmap",
+   "name": "sqlmap",
+   "bin": "sqlmap",
+   "phase": "network",
+   "desc": "SQL injection tester. Only against own, authorized applications. Needs a URL with a parameter (e.g. ?id=1).",
+   "docs": "https://sqlmap.org/",
+   "usage": "sqlmap -u 'https://app.example/?id=1' --batch --level=1 --risk=1",
+   "version": {
+    "deb": "sqlmap"
+   },
+   "inputs": [
+    {
+     "name": "url",
+     "label": "Own URL with a parameter",
+     "type": "own_url",
+     "required": true,
+     "placeholder": "https://app.local/?id=1"
+    },
+    {
+     "name": "level",
+     "label": "Level",
+     "type": "choice",
+     "default": "1",
+     "options": [
+      {
+       "value": "1",
+       "label": "1 (default)"
+      },
+      {
+       "value": "2",
+       "label": "2"
+      },
+      {
+       "value": "3",
+       "label": "3"
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "sqlmap",
+    "-u",
+    "{url}",
+    "--batch",
+    "--level={level}",
+    "--risk=1",
+    "--answers=quit=N",
+    "--output-dir={workdir}"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You have an authorized app URL with a query parameter to test for SQLi.",
+   "results": "Detected DBMS and injection points, or none. Exploitation tool: own apps only."
+  },
+  {
+   "id": "shodan",
+   "name": "Shodan",
+   "bin": "shodan",
+   "phase": "network",
+   "desc": "Queries the Shodan internet scanner. Needs a Shodan API key on the node (SETTINGS › KEYS → SHODAN_API_KEY, then shodan init in the TERMINAL once).",
+   "docs": "https://cli.shodan.io/",
+   "usage": "shodan host 8.8.8.8",
+   "version": {
+    "pip": "shodan"
+   },
+   "inputs": [
+    {
+     "name": "mode",
+     "label": "Mode",
+     "type": "choice",
+     "default": "host",
+     "options": [
+      {
+       "value": "host",
+       "label": "Host lookup",
+       "argv": [
+        "host"
+       ]
+      },
+      {
+       "value": "search",
+       "label": "Search",
+       "argv": [
+        "search"
+       ]
+      }
+     ]
+    },
+    {
+     "name": "query",
+     "label": "IP / hostname or search query",
+     "type": "company",
+     "required": true,
+     "placeholder": "8.8.8.8 or apache country:DE"
+    }
+   ],
+   "argv": [
+    "shodan",
+    "{mode}",
+    "{query}"
+   ],
+   "timeout": 120,
+   "parser": "raw",
+   "when": "You want public internet-facing service data from Shodan.",
+   "results": "Host details or search hits. Needs a configured API key."
+  },
+  {
+   "id": "tshark",
+   "name": "tshark",
+   "bin": "tshark",
+   "phase": "network",
+   "desc": "Captures a short sample of local network traffic (needs capture privileges on the interface).",
+   "docs": "https://www.wireshark.org/docs/man-pages/tshark.html",
+   "usage": "tshark -i eth0 -c 20 -Y dns",
+   "version": {
+    "deb": "tshark"
+   },
+   "inputs": [
+    {
+     "name": "iface",
+     "label": "Interface",
+     "type": "choice",
+     "default": "any",
+     "options": [
+      {
+       "value": "any",
+       "label": "any"
+      },
+      {
+       "value": "eth0",
+       "label": "eth0"
+      }
+     ]
+    },
+    {
+     "name": "count",
+     "label": "Packets",
+     "type": "int",
+     "default": 20,
+     "min": 1,
+     "max": 200
+    },
+    {
+     "name": "filter",
+     "label": "Display filter (optional)",
+     "type": "company",
+     "required": true,
+     "default": "frame",
+     "placeholder": "frame (all) or dns"
+    }
+   ],
+   "argv": [
+    "tshark",
+    "-i",
+    "{iface}",
+    "-c",
+    "{count}",
+    "-Y",
+    "{filter}"
+   ],
+   "timeout": 120,
+   "parser": "raw",
+   "when": "You want a quick look at what the node sees on the wire.",
+   "results": "Packet summary lines. Local capture, not a remote target tool."
+  },
+  {
+   "id": "exiftool",
+   "name": "ExifTool",
+   "bin": "exiftool",
+   "phase": "images",
+   "desc": "Reads metadata of an uploaded image or document: camera, timestamps, software, GPS position.",
+   "docs": "https://exiftool.org/exiftool_pod.html",
+   "usage": "exiftool -json -G1 <file>",
+   "version": {
+    "deb": "libimage-exiftool-perl"
+   },
+   "inputs": [
+    {
+     "name": "file",
+     "label": "Image or document (max. 25 MB)",
+     "type": "file",
+     "required": true
+    }
+   ],
+   "argv": [
+    "exiftool",
+    "-json",
+    "-G1",
+    "-a",
+    "-n",
+    "-api",
+    "largefilesupport=1",
+    "{file}"
+   ],
+   "timeout": 60,
+   "parser": "exiftool",
+   "when": "You have an image or document and want its hidden metadata.",
+   "results": "Camera, dates, software and GPS if present. A missing field was not in the file."
+  },
+  {
+   "id": "john",
+   "name": "John the Ripper",
+   "bin": "john",
+   "phase": "other",
+   "desc": "Offline password cracker for own hashes. Upload a hash file (one hash or passwd-style line per row).",
+   "docs": "https://www.openwall.com/john/",
+   "usage": "john --wordlist=<list> hash.txt",
+   "version": {
+    "deb": "john"
+   },
+   "inputs": [
+    {
+     "name": "file",
+     "label": "Hash file (max. 25 MB)",
+     "type": "file",
+     "required": true
+    },
+    {
+     "name": "wordlist",
+     "label": "Wordlist",
+     "type": "choice",
+     "default": "10k",
+     "options": [
+      {
+       "value": "10k",
+       "label": "10k most common passwords",
+       "argv": [
+        "/opt/osint/wordlists/Passwords/Common-Credentials/10k-most-common.txt"
+       ]
+      },
+      {
+       "value": "xato",
+       "label": "Xato 10k",
+       "argv": [
+        "/opt/osint/wordlists/Passwords/Common-Credentials/xato-net-10-million-passwords-10000.txt"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "john",
+    "--wordlist={wordlist}",
+    "--pot={workdir}/john.pot",
+    "{file}"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You have hashes you are allowed to crack and want a wordlist run.",
+   "results": "Cracked passwords (if any). Password cracking, not OSINT."
+  },
+  {
+   "id": "hashcat",
+   "name": "hashcat",
+   "bin": "hashcat",
+   "phase": "other",
+   "desc": "GPU/CPU password cracker for own hashes. This node may have no OpenCL runtime; the form forces CPU mode (--force -D 1) and may still fail without a backend.",
+   "docs": "https://hashcat.net/hashcat/",
+   "usage": "hashcat -m 0 -a 0 hashes.txt wordlist.txt",
+   "version": {
+    "pkg": "hashcat"
+   },
+   "inputs": [
+    {
+     "name": "file",
+     "label": "Hash file (max. 25 MB)",
+     "type": "file",
+     "required": true
+    },
+    {
+     "name": "mode",
+     "label": "Hash type",
+     "type": "choice",
+     "default": "0",
+     "options": [
+      {
+       "value": "0",
+       "label": "MD5 (0)"
+      },
+      {
+       "value": "100",
+       "label": "SHA1 (100)"
+      },
+      {
+       "value": "1000",
+       "label": "NTLM (1000)"
+      },
+      {
+       "value": "1800",
+       "label": "sha512crypt (1800)"
+      }
+     ]
+    },
+    {
+     "name": "wordlist",
+     "label": "Wordlist",
+     "type": "choice",
+     "default": "10k",
+     "options": [
+      {
+       "value": "10k",
+       "label": "10k most common passwords",
+       "argv": [
+        "/opt/osint/wordlists/Passwords/Common-Credentials/10k-most-common.txt"
+       ]
+      },
+      {
+       "value": "xato",
+       "label": "Xato 10k",
+       "argv": [
+        "/opt/osint/wordlists/Passwords/Common-Credentials/xato-net-10-million-passwords-10000.txt"
+       ]
+      }
+     ]
+    }
+   ],
+   "argv": [
+    "hashcat",
+    "--force",
+    "-D",
+    "1",
+    "-m",
+    "{mode}",
+    "-a",
+    "0",
+    "--potfile-path={workdir}/hashcat.pot",
+    "{file}",
+    "{wordlist}"
+   ],
+   "timeout": 600,
+   "parser": "raw",
+   "when": "You have hashes you are allowed to crack and prefer hashcat.",
+   "results": "Cracked passwords (if any). Needs a compute backend; OpenCL may be missing on this node."
+  }
+ ]
+}

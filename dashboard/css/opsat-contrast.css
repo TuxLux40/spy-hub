@@ -1,0 +1,151 @@
+/* OPSAT v3 contrast pass (loaded last).
+   Goals: near-black ink at full opacity, pale-olive panels, dot grid only
+   behind content and very faint, no outline text-shadows, crisp pixel text.
+   CnC Red Alert has a 78/1000-em pixel grid → native em ≈ 12.8px.
+   Pixel text uses 12.8px (1×) and 19.2px (1.5×, crisp on 2× screens);
+   Ghost Clan (vector display face) uses 16/18/22/28px. */
+
+:root {
+  --ink: #0b1500;          /* text, borders                          */
+  --ink-2: #2a3a0c;        /* secondary text (≥ 7:1 on panel/box)     */
+  --frame: #9fb476;        /* device body behind header/footer        */
+  --lcd: #d3e1ad;          /* boxes, rows, inputs, buttons            */
+  --shaded: #bccd93;       /* panel screen, slots                     */
+  --code: #c4d59c;         /* code / output wells                     */
+  --lighter: #e6f1c8;      /* hover / highlight                       */
+  --inv: #e3f0c0;          /* light text on ink (inverted states)     */
+  --fs-label: 12.8px;
+  --fs-body: 19.2px;
+  --fs-big: 25.6px;
+  --grid-faint: linear-gradient(0deg, rgba(11,21,0,.07) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(11,21,0,.07) 1px, transparent 1px);
+}
+
+/* crisp pixel rendering, no outline shadows anywhere */
+html, body, button, input, select, textarea {
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  font-smooth: never;
+  text-rendering: optimizeSpeed;
+  font-kerning: none;
+}
+*, *::before, *::after { text-shadow: none !important; }
+body { font-size: var(--fs-body); color: var(--ink); }
+
+/* device + grid: grid sits behind everything and is faint */
+.opsat { background: var(--frame); color: var(--ink); }
+.lcd-grid {
+  z-index: 0;
+  opacity: .35;
+  background-image: var(--grid-faint);
+  background-size: 6px 6px;
+}
+.opsat-inner { z-index: 1; }
+.opsat-main { background: var(--shaded); }
+.opsat-panel { background-color: var(--shaded); }
+.panel { background-image: var(--grid-faint); background-size: 6px 6px; background-attachment: local; }
+
+/* header / footer on the frame */
+.opsat-head h1 { font-size: 28px; color: var(--ink); }
+.subid, .clock-date, .clock-zone, .opsat-foot { font-size: var(--fs-label); color: var(--ink); letter-spacing: 1px; }
+.clock-time { font-size: var(--fs-big); }
+.classif { letter-spacing: 2px; }
+
+/* nav slots */
+.slot, .nav-slot { background: var(--lcd); color: var(--ink); }
+.nav-slot:hover { background: var(--lighter); }
+.nav-slot.active, .nav-slot[aria-current="page"] { background: var(--ink); color: var(--inv); }
+.nav-slot .slot-label { font-size: 14px; letter-spacing: 1px; }
+.nav-slot .slot-value { font-size: var(--fs-body); }
+
+/* tabs, buttons, chips: inverted = light on near-black */
+.tab { background: var(--lcd); color: var(--ink); font-size: 18px; }
+.tab:hover { background: var(--lighter); color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--inv); }
+.btn, .opsat-controls button, .ask-hint, .chip { background: var(--lcd); color: var(--ink); }
+.btn:hover, .btn.is-copied, .opsat-controls button:hover, .opsat-controls button.is-copied,
+.ask-hint:hover, .chip:hover, .chip[aria-selected="true"], .chip[aria-pressed="true"] { background: var(--ink); color: var(--inv); }
+.btn-ink { background: var(--ink); color: var(--inv); }
+.btn-ink:hover { background: var(--lighter); color: var(--ink); }
+.btn { font-size: 16px; }
+.btn-sm, .chip { font-size: 14px; }
+.chip[aria-pressed="false"] { opacity: 1; background: var(--shaded); text-decoration: line-through; }
+.opsat-controls button { font-size: 20px; }
+
+/* text tiers */
+.panel-lead, .kind, .field-label, .kv h3, .kv dt, .meter-top, .msg-who, .cmd-ctx,
+.mini-list .led, .led, .sess, .md-fm dt {
+  font-size: var(--fs-label);
+  color: var(--ink);
+  letter-spacing: 1px;
+}
+.panel-lead, .kv h3 { font-weight: 400; }
+.goal-title { font-size: var(--fs-body); color: var(--ink); }
+.arsenal .goal-title { font-size: var(--fs-body); }
+.goal-sub, .goal-notes, .kv dd, .mini-list li, .md, .md-table, .chat p, .graph-info { font-size: var(--fs-body); color: var(--ink); }
+.goal-meta, .graph-rels, .md-fm dd, .md-tag { font-size: var(--fs-label); color: var(--ink-2); }
+.section-h, .tool-host .kv h3, .tool h3 { font-size: 18px; color: var(--ink); }
+.goal, .kv { background: var(--lcd); }
+.goal.clickable:hover, .goal.clickable:focus-visible { background: var(--lighter); }
+
+/* code / output wells */
+.goal-meta code, .cmd code, .serve-list code, .kv dd code, pre.out, .md code, .md-code, .md blockquote, .md-callout {
+  background: var(--code);
+  color: var(--ink);
+}
+.cmd code, pre.out, .md-code { font-size: var(--fs-label); line-height: 1.5; }
+pre.out { font-size: var(--fs-label); }
+.md-callout-title { background: var(--ink); color: var(--inv); font-size: 16px; }
+.md-table th { background: var(--ink); color: var(--inv); }
+.md-table th, .md-table td { font-size: var(--fs-label); }
+.md p, .md li { line-height: 1.45; }
+h1.md-h { font-size: 28px; } h2.md-h { font-size: 22px; } h3.md-h { font-size: 18px; } h4.md-h, h5.md-h, h6.md-h { font-size: 16px; }
+.md mark { background: var(--ink); color: var(--inv); }
+.md a.wikilink { background: var(--lighter); color: var(--ink); }
+.md-img { filter: none; }
+
+/* forms */
+input[type="text"], input[type="search"], input[type="password"], select, textarea {
+  background: var(--lighter); color: var(--ink); font-size: var(--fs-body);
+}
+input::placeholder, textarea::placeholder { color: var(--ink-2); opacity: 1; filter: none; }
+input:focus, select:focus, textarea:focus { background: #f2f8df; }
+.editor { font-size: var(--fs-label); line-height: 1.6; background: var(--lighter); }
+
+/* notices / chat / overlays */
+.notice { background: var(--lighter); color: var(--ink); }
+.notice-err, .notice-warn { background: var(--ink); color: var(--inv); }
+.msg-user { background: var(--lcd); }
+.msg-assistant { background: var(--lighter); }
+.chat-input { background: var(--shaded); }
+.cmdline, .lcd-dialog { background: var(--lcd); color: var(--ink); }
+.cmdline input { font-size: var(--fs-body); }
+.lcd-dialog p { font-size: var(--fs-body); }
+.selpop .btn { font-size: 14px; }
+
+/* meters / bullets / misc */
+.meter-bar { background: var(--lighter); }
+.meter-bar i { background: var(--ink); background-image: none; }
+.mini-list .bullet, .goal .bullet { background: var(--lighter); }
+.graph-wrap { height: calc(100vh - 470px); background: var(--lighter); background-image: linear-gradient(0deg, rgba(11,21,0,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(11,21,0,.05) 1px, transparent 1px); background-size: 12px 12px; }
+.graph-info { font-size: var(--fs-label); line-height: 1.5; }
+kbd { background: var(--lighter); font-size: var(--fs-label); }
+
+@media (max-width: 820px) {
+  .opsat-head h1 { font-size: 16px; white-space: nowrap; min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  .ask-hint { white-space: nowrap; }
+  .clock-time { font-size: var(--fs-body); }
+  .nav-slot .slot-label { font-size: var(--fs-label); letter-spacing: 0; }
+  .nav-slot .slot-value { font-size: var(--fs-label); }
+  .tab { font-size: 16px; }
+  .ask-hint { font-size: 14px; }
+  .graph-wrap { height: 52vh; }
+  .opsat-controls button { font-size: 16px; }
+}
+@media (max-width: 480px) {
+  .nav-slot .slot-label { font-size: 12px; letter-spacing: -0.5px; }
+  .nav-slot { padding-left: 0; padding-right: 0; margin-left: 1px; margin-right: 1px; }
+}
+
+/* disabled / filtered states without fading text */
+.btn:disabled { opacity: 1; color: var(--ink-2); border-style: dashed; background: var(--shaded); }

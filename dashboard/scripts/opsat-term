@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# OPSAT web terminal launcher (started by ttyd as user osintterm).
+# Usage: opsat-term [tool]   – prints a short tldr summary and pre-loads the
+# Arsenal example into the shell history (press ↑), then runs an interactive bash.
+set -u
+tool="${1:-}"
+[[ "$tool" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,40}$ ]] || tool=""
+export TEALDEER_CACHE_DIR=/var/cache/tealdeer
+export PATH="/opt/osint/bin:/usr/local/bin:/usr/bin:/bin"
+export HISTFILE=/dev/null
+cd /opt/osint/runs/term 2>/dev/null || cd ~
+G=$'\e[1;32m'; D=$'\e[2m'; R=$'\e[0m'
+printf '%s── OPSAT TERMINAL ── %s%s\n' "$G" "${tool:-shell}" "$R"
+printf '%sUser: %s (no root) · files: /opt/osint/runs/term · help: tldr <command> / man <command> · quit: exit%s\n\n' "$D" "$(id -un)" "$R"
+example=""
+if [ -n "$tool" ]; then
+  if command -v tldr >/dev/null 2>&1; then tldr --color always "$tool" 2>/dev/null | head -n 40 || true; fi
+  example="$(python3 - "$tool" <<'PY' 2>/dev/null
+import json, sys
+try:
+    d = json.load(open("/opt/osint/dashboard/services.json"))
+    ex = next((t.get("example", "") for t in d.get("arsenal", []) if t.get("name") == sys.argv[1]), "")
+    if not ex:  # tools installed through the app store
+        c = json.load(open("/opt/osint/dashboard/store/catalog.json"))
+        for a in c.get("apps", []):
+            bins = [b if isinstance(b, str) else b.get("name") for b in a.get("recipe", {}).get("bins", [])]
+            if sys.argv[1] in bins:
+                ex = a.get("example", ""); break
+    print(ex)
+except Exception:
+    pass
+PY
+)"
+  [ -n "$example" ] && printf '\n%sExample (arrow ↑ puts it on the line):%s %s\n' "$D" "$R" "$example"
+fi
+rc="$(mktemp)"
+{
+  echo '[ -f /etc/bash.bashrc ] && . /etc/bash.bashrc'
+  echo "PS1='\[\e[1;32m\]opsat\[\e[0m\]:\w\$ '"
+  [ -n "$example" ] && printf 'history -s %q\n' "$example"
+  echo "rm -f '$rc'"
+} > "$rc"
+exec bash --rcfile "$rc" -i

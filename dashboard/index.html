@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0b1500">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="OPSAT">
+  <meta name="referrer" content="no-referrer">
+  <title>OPSAT // OSINT NODE</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/opsat.css">
+  <link rel="stylesheet" href="css/opsat-v2.css">
+  <link rel="stylesheet" href="css/opsat-contrast.css">
+  <link rel="stylesheet" href="css/opsat-v6.css">
+</head>
+<body>
+  <div class="opsat">
+    <span class="lcd-grid" aria-hidden="true"></span>
+
+    <div class="opsat-inner">
+      <header class="opsat-head">
+        <div class="head-id">
+          <h1 id="codename">OPSAT // …</h1>
+          <p class="subid" id="subid">NODE …</p>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="ask-hint" id="btn-ask" title="Ask the assistant (key /)">/ ASK</button>
+          <button type="button" class="ask-hint head-refresh" id="btn-refresh" title="Refresh" aria-label="Refresh">⟳</button>
+        </div>
+        <div class="clock">
+          <div class="clock-date" id="clock-date">—</div>
+          <div class="clock-time" id="clock-time">--:--:--</div>
+          <div class="clock-zone" id="clock-zone">LOCAL</div>
+        </div>
+      </header>
+
+      <div class="opsat-main">
+        <nav class="opsat-sidebar" aria-label="Sections" id="nav">
+          <button type="button" class="slot nav-slot" data-view="lage" aria-current="page">
+            <span class="slot-label">DASHBOARD</span>
+            <span class="slot-value" id="sv-lage">--</span>
+          </button>
+          <button type="button" class="slot nav-slot" data-view="arsenal">
+            <span class="slot-label">ARSENAL</span>
+            <span class="slot-value" id="sv-arsenal">--</span>
+          </button>
+          <button type="button" class="slot nav-slot" data-view="history">
+            <span class="slot-label">HISTORY</span>
+            <span class="slot-value" id="sv-history">RUNS</span>
+          </button>
+          <button type="button" class="slot nav-slot" data-view="dossiers">
+            <span class="slot-label">DOSSIERS</span>
+            <span class="slot-value" id="sv-dossiers">--</span>
+          </button>
+          <button type="button" class="slot nav-slot" data-view="assistent">
+            <span class="slot-label">ASSISTANT</span>
+            <span class="slot-value" id="sv-assistent">--</span>
+          </button>
+          <button type="button" class="slot nav-slot" data-view="einstellungen">
+            <span class="slot-label">SETTINGS</span>
+            <span class="slot-value" id="sv-einstellungen">SYS</span>
+          </button>
+        </nav>
+
+        <div class="opsat-body">
+          <div class="opsat-tabs" role="tablist" id="tabs" aria-label="Tabs"></div>
+          <div class="opsat-panel">
+            <section class="panel active" id="panel" role="tabpanel" tabindex="-1">
+              <div class="pc" id="pc"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <footer class="opsat-foot">
+        <span id="foot-node">OSINT</span>
+        <span class="classif" id="classif">CONFIDENTIAL // TAILNET ONLY</span>
+        <span class="status-line" id="status-line">STATUS  —</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- assistant command line ( / ) -->
+  <div class="cmdline" id="cmdline" hidden>
+    <form id="cmd-form" autocomplete="off">
+      <label for="cmd-input" class="cmd-label">OVERWATCH &gt;</label>
+      <input id="cmd-input" type="text" spellcheck="false" maxlength="4000"
+             placeholder="question · search &lt;term&gt; · def &lt;term&gt; · sum · go &lt;section&gt;">
+      <span class="cmd-ctx" id="cmd-ctx"></span>
+    </form>
+  </div>
+
+  <!-- selection actions -->
+  <div class="selpop" id="selpop" hidden>
+    <button type="button" class="btn" data-act="explain">EXPLAIN</button>
+    <button type="button" class="btn" data-act="summarize">SUMMARIZE</button>
+    <span class="selpop-note" id="selpop-note" title="Selected text goes to xAI (api.x.ai)"></span>
+  </div>
+
+  <!-- confirm dialog -->
+  <dialog class="lcd-dialog" id="confirm">
+    <form method="dialog">
+      <h2 id="confirm-title">CONFIRM</h2>
+      <p id="confirm-text"></p>
+      <label class="confirm-type" id="confirm-type-wrap" hidden>
+        <span id="confirm-type-label"></span>
+        <input type="text" id="confirm-type" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel" id="confirm-cancel">CANCEL</button>
+        <button class="btn btn-ink" value="ok" id="confirm-ok">CONFIRM</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="copy-live" class="visually-hidden" aria-live="polite"></div>
+  <script src="js/md.js"></script>
+  <script src="js/opsat.js"></script>
+  <script src="js/werkzeuge.js"></script>
+  <script src="js/graph.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/views.js"></script>
+</body>
+</html>

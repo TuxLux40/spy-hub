@@ -1,0 +1,14 @@
+[Unit]
+Description=OPSAT service probe (OSINT-Knoten)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/osint/dashboard
+ExecStart=/opt/osint/dashboard/scripts/opsat-status.sh
+Nice=10
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

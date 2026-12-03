@@ -1,0 +1,12 @@
+body.apidoc { display: block; height: auto; min-height: 100vh; overflow: auto; padding: 20px; background: var(--page); }
+.api-page { max-width: 1000px; margin: 0 auto; background: var(--lcd); border: 5px solid var(--ink); border-radius: 10px; padding: 18px 22px; background-image: var(--grid); background-size: 10px 10px; }
+.api-page h1 { font-family: var(--font-display); font-weight: 400; text-shadow: var(--ink-shadow); margin: 0 0 6px; }
+.api-page h2 { font-family: var(--font-display); font-weight: 400; font-size: 20px; margin: 22px 0 8px; text-shadow: var(--ink-shadow); border-bottom: 3px solid var(--ink); }
+.api-page details { border: 3px solid var(--ink); background: var(--lcd); margin: 6px 0; box-shadow: var(--box-shadow); }
+.api-page summary { cursor: pointer; padding: 6px 10px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.api-page .m { background: var(--ink); color: var(--lcd); padding: 0 6px; min-width: 64px; text-align: center; }
+.api-page .p { font-family: var(--font-body); }
+.api-page .s { margin-left: auto; font-size: 14px; }
+.api-page details > div { padding: 6px 12px 10px; border-top: 2px solid var(--ink); background: var(--shaded); }
+.api-page code, .api-page pre { font-family: var(--font-body); }
+.api-page pre { white-space: pre-wrap; font-size: 13px; margin: 4px 0; }

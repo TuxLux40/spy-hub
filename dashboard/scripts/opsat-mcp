@@ -1,0 +1,6 @@
+#!/bin/sh
+# OPSAT MCP server (stdio). From the tailnet:
+#   tailscale ssh root@<node> /opt/osint/bin/opsat-mcp
+# Set OPSAT_MCP_ALLOW_ADMIN=1 to also expose service restarts.
+cd /opt/osint/dashboard/server || exit 1
+PYTHONPATH=/opt/osint/dashboard/server exec /opt/osint/dashboard-venv/bin/python -m opsatd.mcp_server "$@"

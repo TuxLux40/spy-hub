@@ -1,0 +1,25 @@
+{
+  "name": "OPSAT // OSINT NODE",
+  "short_name": "OPSAT",
+  "description": "OPSAT OSINT dashboard (Tailnet only)",
+  "id": "/",
+  "start_url": "/#lage",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#0b1500",
+  "theme_color": "#0b1500",
+  "lang": "en",
+  "categories": ["utilities", "security"],
+  "icons": [
+    { "src": "/assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/assets/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Dossiers", "url": "/#dossiers", "icons": [{ "src": "/assets/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "CLI tools", "url": "/#arsenal/tuis", "icons": [{ "src": "/assets/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

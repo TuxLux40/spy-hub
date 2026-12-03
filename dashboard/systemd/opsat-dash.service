@@ -1,0 +1,30 @@
+[Unit]
+Description=OPSAT dashboard + API (FastAPI, localhost only)
+After=network.target ollama.service
+Wants=ollama.service
+Documentation=file:/opt/osint/dashboard/DEPLOY.md
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/osint/dashboard/server
+Environment=PYTHONPATH=/opt/osint/dashboard/server
+Environment=PYTHONUNBUFFERED=1
+Environment=OPSAT_ROOT=/opt/osint/dashboard
+Environment=OPSAT_VAULT=/opt/osint/dossiers
+Environment=OPSAT_STATE=/var/lib/opsat
+Environment=OPSAT_BIND=127.0.0.1
+Environment=OPSAT_PORT=8088
+EnvironmentFile=-/etc/default/opsat
+# Bound to loopback; Tailscale Serve (https 443) is the only door.
+# Runs as root: it controls allowlisted units, writes the root-owned vault
+# and starts update jobs via systemd-run. No shell is ever invoked with input.
+ExecStart=/opt/osint/dashboard-venv/bin/python -m opsatd.app
+StateDirectory=opsat
+StateDirectoryMode=0700
+UMask=0077
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

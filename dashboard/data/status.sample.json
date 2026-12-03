@@ -1,0 +1,31 @@
+{
+  "generated_at": "2026-11-26T16:00:00+01:00",
+  "ok": true,
+  "services": {
+    "gev": {
+      "state": "live",
+      "code": 200,
+      "ms": 14
+    },
+    "artex": {
+      "state": "live",
+      "code": 200,
+      "ms": 18,
+      "version": "0.7.0"
+    }
+  },
+  "vault": {
+    "path": "/opt/osint/dossiers",
+    "exists": false,
+    "git_head": null,
+    "git_subject": null,
+    "git_time": null,
+    "detail": "Pfad noch nicht auf diesem Knoten"
+  },
+  "summary": {
+    "web_live": 2,
+    "web_total": 2,
+    "web_down": 0,
+    "pending": 0
+  }
+}
