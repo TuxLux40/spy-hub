@@ -144,6 +144,8 @@ journalctl -u opsat-update -n 50
 ```
 
 Node-specific values stay in `/etc/default/opsat`, so an update never changes them.
+Rollback backups are named `dashboard-pre-update-<time>-<old rev>.tgz` in `OPSAT_BACKUP_DIR`;
+the newest `OPSAT_UPDATE_KEEP_BACKUPS` (default 10) are kept.
 
 ## API and MCP
 
