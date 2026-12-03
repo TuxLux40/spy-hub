@@ -1,0 +1,39 @@
+# Runtime and editor junk
+status.json
+status.json.tmp
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+*.swp
+*~
+
+# Secrets, env files, dumps, built Proxmox templates
+.env
+.env.*
+!.env.example
+!docker/.env.example
+*.tar
+*.tar.gz
+*.tar.zst
+*.vma
+*.iso
+
+# Operator runtime data next to compose.yml (keys, vault, sounds, state)
+docker/data/vault/**
+docker/data/runs/**
+docker/data/keys/**
+docker/data/sounds/**
+docker/data/state/**
+!docker/data/README.md
+!docker/data/keys/README.md
+!docker/data/sounds/README.md
+!docker/data/vault/.gitkeep
+
+# Operator-supplied UI sounds anywhere else
+sounds/*.ogg
+sounds/*.mp3
+sounds/*.wav
+**/sounds/*.ogg
+**/sounds/*.mp3
+**/sounds/*.wav
