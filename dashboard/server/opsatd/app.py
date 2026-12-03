@@ -113,6 +113,8 @@ def _node_info(node: dict) -> dict:
     vals = {"hostname": config.NODE_NAME or socket.gethostname(), "ct": config.NODE_CT, "host": config.NODE_HOST,
             "distro": distro, "tailnet_dns": ts_dns, "tailnet_ip": ts_ip, "lan_dns": config.LAN_DNS,
             "public_host": config.PUBLIC_HOST, "public_entry": config.PUBLIC_ENTRY}
+    if config.CLASSIFICATION:
+        vals["classification"] = config.CLASSIFICATION
     for k, v in vals.items():
         if v or not node.get(k):
             node[k] = v
@@ -125,7 +127,8 @@ def _resolve_placeholders(cfg: dict) -> dict:
     node = _node_info(cfg.get("node", {}))
     cfg["node"] = node
     host = node.get("public_host") or node.get("tailnet_dns") or ""
-    rep = {"{node}": node.get("hostname") or "localhost", "{lan_host}": node.get("lan_dns") or host or "{host}"}
+    lan = next((x.strip() for x in (node.get("lan_dns") or "").split(",") if x.strip() and not x.strip().startswith(".")), "")
+    rep = {"{node}": node.get("hostname") or "localhost", "{lan_host}": lan or host or "{host}"}
     if host:
         rep["{host}"] = host
 

@@ -21,6 +21,7 @@ The dashboard also serves the OPSAT Android app (same REST API).
 ├── scripts/install-private-fonts.sh
 ├── dashboard/                 OPSAT dashboard (FastAPI, REST, MCP) + systemd units
 │   └── fonts/                 Pixelify Sans (OFL) + Ghost Clan + CncRedAlert
+├── deploy/                    opsat-update: git-based auto-update with rollback
 ├── docker/                    Compose stack, Dockerfiles, GEV overlay, .env.example
 ├── proxmox/
 │   ├── helper.sh              Create a CT and run install.sh in it (PVE host)
@@ -104,8 +105,9 @@ environment variables (LXC: `/etc/default/opsat`; Compose: `docker/.env`).
 | `OPSAT_NODE_CT` / `OPSAT_NODE_HOST` / `OPSAT_NODE_DISTRO` | empty / empty / `/etc/os-release` | Optional node details on the INFO page |
 | `OPSAT_PUBLIC_HOST` | tailnet name, else the browser's host | Host the GRID tiles link to (`{host}` in `services.json`) |
 | `OPSAT_TAILNET_DNS` / `OPSAT_TAILNET_IP` | from `tailscale status` | Shown on the INFO page |
-| `OPSAT_LAN_DNS` | empty | LAN name; used for `{lan_host}` links when the browser is on it |
+| `OPSAT_LAN_DNS` | empty | Comma list of LAN names (entries starting with `.` match a domain suffix); the first plain name fills `{lan_host}` |
 | `OPSAT_PUBLIC_ENTRY` | empty | Optional reverse-proxy entry; tiles then mark tailnet links "Tailnet only" |
+| `OPSAT_CLASSIFICATION` | from `services.json` | Header banner text |
 | `OPSAT_ARTEX_SETUP_URL` | `http://<public host or localhost>:8787/setup` | ARTEX first-run link |
 | `OPSAT_PROVIDER` / `OPSAT_XAI_MODEL` / `OPSAT_MODEL` | `xai` / `grok-4.20-non-reasoning` / `qwen2.5:1.5b` | Assistant |
 | `OPSAT_XAI_KEY_FILE` | `/etc/opsat/xai.key` | xAI key file (0600, never in git) |
@@ -117,6 +119,30 @@ environment variables (LXC: `/etc/default/opsat`; Compose: `docker/.env`).
 `dashboard/services.json` lists tiles and the arsenal. Its links use the
 placeholders `{host}`, `{lan_host}` and `{node}`, filled in from the variables above.
 The full list of backend variables is in `dashboard/server/opsatd/config.py`.
+
+## Auto-update (bare-metal / LXC)
+
+`deploy/opsat-update` deploys `dashboard/` from a git branch onto an installed node:
+fetch → if the branch HEAD changed: tar backup of the dashboard dir → rsync →
+restart `opsat-dash` → health check → rollback from the backup if anything fails.
+Runtime files (`status.json`, `data/**`) are never deleted. Output goes to the journal.
+
+```bash
+install -m 0755 deploy/opsat-update /usr/local/sbin/opsat-update
+install -m 0644 deploy/opsat-update.service deploy/opsat-update.timer /etc/systemd/system/
+install -m 0600 deploy/opsat-update.env.example /etc/default/opsat-update   # then edit
+# private repo: read-only deploy key, kept on the node only
+install -d -m 0700 /etc/opsat
+ssh-keygen -t ed25519 -N '' -C opsat-update -f /etc/opsat/deploy_key
+#   add /etc/opsat/deploy_key.pub to the repo as a read-only deploy key
+ssh-keyscan -t ed25519 github.com > /etc/opsat/known_hosts   # compare with the published fingerprint
+opsat-update --check          # show deployed vs. remote revision
+opsat-update --force          # first deploy
+systemctl daemon-reload && systemctl enable --now opsat-update.timer   # every 10 min
+journalctl -u opsat-update -n 50
+```
+
+Node-specific values stay in `/etc/default/opsat`, so an update never changes them.
 
 ## API and MCP
 

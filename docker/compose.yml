@@ -53,6 +53,7 @@ services:
       OPSAT_LAN_DNS: ${OPSAT_LAN_DNS:-}
       OPSAT_PUBLIC_ENTRY: ${OPSAT_PUBLIC_ENTRY:-}
       OPSAT_ARTEX_SETUP_URL: ${OPSAT_ARTEX_SETUP_URL:-}
+      OPSAT_CLASSIFICATION: ${OPSAT_CLASSIFICATION:-}
     volumes:
       - ./data/vault:/data/vault
       - ./data/runs:/data/runs

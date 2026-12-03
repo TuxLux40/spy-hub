@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for OPSAT dashboard updates every 10 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+Persistent=false
+
+[Install]
+WantedBy=timers.target

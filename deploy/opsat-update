@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# opsat-update: deploy the dashboard from a git remote, with backup, health check and rollback.
+#
+#   opsat-update            deploy only if the remote branch HEAD changed since the last deploy
+#   opsat-update --force    deploy the remote HEAD even if it is already deployed
+#   opsat-update --check    only report local vs. remote revision, change nothing
+#
+# Configuration: /etc/default/opsat-update (see deploy/opsat-update.env.example).
+# Output goes to stdout/stderr, i.e. the journal when run by opsat-update.service.
+set -euo pipefail
+
+CONF="${OPSAT_UPDATE_CONF:-/etc/default/opsat-update}"
+# shellcheck disable=SC1090
+[[ -r "$CONF" ]] && . "$CONF"
+
+REPO="${OPSAT_UPDATE_REPO:-}"                          # e.g. git@github.com:<owner>/<repo>.git
+BRANCH="${OPSAT_UPDATE_BRANCH:-main}"
+SSH_KEY="${OPSAT_UPDATE_SSH_KEY:-}"                    # read-only deploy key (private repos)
+KNOWN_HOSTS="${OPSAT_UPDATE_KNOWN_HOSTS:-/etc/opsat/known_hosts}"
+MIRROR="${OPSAT_UPDATE_MIRROR:-/var/lib/opsat-update/repo.git}"
+STATE_DIR="${OPSAT_UPDATE_STATE:-/var/lib/opsat-update}"
+DASH_DIR="${OPSAT_DASHBOARD_DIR:-/opt/osint/dashboard}"
+VENV="${OPSAT_DASH_VENV:-/opt/osint/dashboard-venv}"
+UNIT="${OPSAT_DASH_UNIT:-opsat-dash.service}"
+BACKUP_DIR="${OPSAT_BACKUP_DIR:-/root/opsat-backups}"
+KEEP="${OPSAT_UPDATE_KEEP_BACKUPS:-10}"
+HEALTH_URL="${OPSAT_HEALTH_URL:-http://127.0.0.1:8088/api/v1/health}"
+HEALTH_HOST="${OPSAT_HEALTH_HOST:-localhost:8088}"
+HEALTH_WAIT="${OPSAT_HEALTH_WAIT:-40}"
+# Runtime files in the dashboard dir that a deploy must never delete (rsync protect rules).
+PROTECT="${OPSAT_UPDATE_PROTECT:-status.json data/** **/__pycache__/**}"
+
+MODE=deploy
+case "${1:-}" in
+  --force) MODE=force ;;
+  --check) MODE=check ;;
+  ""|--deploy) ;;
+  -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+  *) echo "unknown argument: $1" >&2; exit 2 ;;
+esac
+
+log() { echo "opsat-update: $*"; }
+die() { echo "opsat-update: ERROR: $*" >&2; exit 1; }
+[[ -n "$REPO" ]] || die "OPSAT_UPDATE_REPO is not set ($CONF)"
+for b in git rsync tar curl; do command -v "$b" >/dev/null || die "$b is required"; done
+
+export GIT_TERMINAL_PROMPT=0
+if [[ -n "$SSH_KEY" ]]; then
+  [[ -r "$SSH_KEY" ]] || die "deploy key $SSH_KEY is not readable"
+  export GIT_SSH_COMMAND="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile=$KNOWN_HOSTS -o StrictHostKeyChecking=yes"
+fi
+
+mkdir -p "$STATE_DIR"
+exec 9>"$STATE_DIR/lock"
+flock -n 9 || { log "another run is active, skipping"; exit 0; }
+
+if [[ ! -d "$MIRROR" ]]; then
+  log "cloning $BRANCH (bare) into $MIRROR"
+  git clone -q --bare --single-branch --branch "$BRANCH" "$REPO" "$MIRROR"
+fi
+git -C "$MIRROR" fetch -q --prune origin "+refs/heads/$BRANCH:refs/heads/$BRANCH"
+NEW="$(git -C "$MIRROR" rev-parse "refs/heads/$BRANCH")"
+OLD="$(cat "$STATE_DIR/deployed" 2>/dev/null || true)"
+
+if [[ "$MODE" == check ]]; then
+  log "deployed=${OLD:-none} remote=$NEW"; exit 0
+fi
+if [[ "$MODE" == deploy && "$NEW" == "$OLD" ]]; then
+  log "up to date at ${NEW:0:12}"; exit 0
+fi
+log "deploying ${NEW:0:12} (was ${OLD:-none})"
+
+filters=()
+for p in $PROTECT; do filters+=(--filter "P $p"); done
+
+health() {
+  local i body
+  for ((i = 0; i < HEALTH_WAIT; i += 2)); do
+    body="$(curl -fsS -m 5 -H "Host: $HEALTH_HOST" "$HEALTH_URL" 2>/dev/null || true)"
+    [[ "$body" =~ \"ok\":\ ?true ]] && { echo "$body"; return 0; }
+    sleep 2
+  done
+  return 1
+}
+
+TS="$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"; chmod 0700 "$BACKUP_DIR"
+BACKUP="$BACKUP_DIR/dashboard-pre-update-$TS-${OLD:0:8}.tgz"
+tar -czf "$BACKUP" -C "$(dirname "$DASH_DIR")" "$(basename "$DASH_DIR")"
+log "backup $BACKUP"
+
+STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+git -C "$MIRROR" archive "$NEW" dashboard | tar -x -C "$STAGE"
+[[ -f "$STAGE/dashboard/server/opsatd/app.py" ]] || die "revision $NEW has no dashboard/"
+
+old_req="$(sha256sum "$DASH_DIR/server/requirements.txt" 2>/dev/null | cut -d' ' -f1 || true)"
+new_req="$(sha256sum "$STAGE/dashboard/server/requirements.txt" | cut -d' ' -f1)"
+
+rollback() {
+  log "ROLLBACK to $BACKUP ($1)"
+  local r; r="$(mktemp -d)"
+  tar -xzf "$BACKUP" -C "$r"
+  rsync -a --delete "${filters[@]}" "$r/$(basename "$DASH_DIR")/" "$DASH_DIR/"
+  rm -rf "$r"
+  systemctl restart "$UNIT" || true
+  if health >/dev/null; then log "rollback healthy"; else log "rollback NOT healthy, check $UNIT"; fi
+  exit 1
+}
+
+rsync -a --delete "${filters[@]}" "$STAGE/dashboard/" "$DASH_DIR/"
+if [[ "$old_req" != "$new_req" && -x "$VENV/bin/pip" ]]; then
+  log "requirements changed, updating $VENV"
+  "$VENV/bin/pip" install -q -r "$DASH_DIR/server/requirements.txt" || rollback "pip install failed"
+fi
+systemctl restart "$UNIT" || rollback "restart of $UNIT failed"
+if ! out="$(health)"; then rollback "health check failed"; fi
+echo "$NEW" > "$STATE_DIR/deployed"
+log "deployed ${NEW:0:12}: $out"
+
+# keep the newest $KEEP update backups
+ls -1t "$BACKUP_DIR"/dashboard-pre-update-*.tgz 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f || true

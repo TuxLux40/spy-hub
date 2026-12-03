@@ -18,8 +18,9 @@
   function serviceHref(svc) {
     if (!svc) return "";
     const host = (location.hostname || "").toLowerCase();
-    const lan = (nodeCfg().lan_dns || "").toLowerCase();
-    const onLan = (lan && host === lan) || (!host.includes(".") && host !== "localhost");
+    // OPSAT_LAN_DNS: comma list of LAN names; entries starting with "." match a domain suffix
+    const lans = (nodeCfg().lan_dns || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+    const onLan = lans.some((l) => (l.startsWith(".") ? host.endsWith(l) : host === l)) || (!host.includes(".") && host !== "localhost");
     if (onLan) return fillHost(svc.lan || svc.href || "");
     return fillHost(svc.href || svc.public_href || svc.lan || "");
   }

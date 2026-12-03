@@ -1,0 +1,11 @@
+[Unit]
+Description=OPSAT dashboard auto-update (fetch, deploy, health check, rollback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/opsat-update
+ExecStart=/usr/local/sbin/opsat-update
+TimeoutStartSec=15min
+Nice=10
