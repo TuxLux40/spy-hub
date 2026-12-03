@@ -4,6 +4,7 @@
 #   opsat-update            deploy only if the remote branch HEAD changed since the last deploy
 #   opsat-update --force    deploy the remote HEAD even if it is already deployed
 #   opsat-update --check    only report local vs. remote revision, change nothing
+#   opsat-update --local    skip the fetch; deploy what was pushed into the mirror (offline nodes)
 #
 # Configuration: /etc/default/opsat-update (see deploy/opsat-update.env.example).
 # Output goes to stdout/stderr, i.e. the journal when run by opsat-update.service.
@@ -31,11 +32,13 @@ HEALTH_WAIT="${OPSAT_HEALTH_WAIT:-40}"
 PROTECT="${OPSAT_UPDATE_PROTECT:-status.json data/** **/__pycache__/**}"
 
 MODE=deploy
+NOFETCH=0
 case "${1:-}" in
   --force) MODE=force ;;
   --check) MODE=check ;;
+  --local) MODE=deploy; NOFETCH=1 ;;
   ""|--deploy) ;;
-  -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
   *) echo "unknown argument: $1" >&2; exit 2 ;;
 esac
 
@@ -55,11 +58,15 @@ exec 9>"$STATE_DIR/lock"
 flock -n 9 || { log "another run is active, skipping"; exit 0; }
 
 if [[ ! -d "$MIRROR" ]]; then
-  log "cloning $BRANCH (bare) into $MIRROR"
-  git clone -q --bare --single-branch --branch "$BRANCH" "$REPO" "$MIRROR"
+  log "creating bare mirror $MIRROR"
+  git init -q --bare "$MIRROR"
 fi
-git -C "$MIRROR" fetch -q --prune origin "+refs/heads/$BRANCH:refs/heads/$BRANCH"
-NEW="$(git -C "$MIRROR" rev-parse "refs/heads/$BRANCH")"
+if [[ "$NOFETCH" -eq 0 ]]; then
+  git -C "$MIRROR" fetch -q "$REPO" "+refs/heads/$BRANCH:refs/heads/$BRANCH" \
+    || die "fetch of $BRANCH from $REPO failed (network, deploy key or known_hosts?)"
+fi
+NEW="$(git -C "$MIRROR" rev-parse -q --verify "refs/heads/$BRANCH^{commit}")" \
+  || die "mirror has no branch $BRANCH yet"
 OLD="$(cat "$STATE_DIR/deployed" 2>/dev/null || true)"
 
 if [[ "$MODE" == check ]]; then

@@ -138,6 +138,7 @@ ssh-keygen -t ed25519 -N '' -C opsat-update -f /etc/opsat/deploy_key
 ssh-keyscan -t ed25519 github.com > /etc/opsat/known_hosts   # compare with the published fingerprint
 opsat-update --check          # show deployed vs. remote revision
 opsat-update --force          # first deploy
+opsat-update --local          # deploy a branch pushed into /var/lib/opsat-update/repo.git (no fetch)
 systemctl daemon-reload && systemctl enable --now opsat-update.timer   # every 10 min
 journalctl -u opsat-update -n 50
 ```
