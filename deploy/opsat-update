@@ -29,7 +29,7 @@ HEALTH_URL="${OPSAT_HEALTH_URL:-http://127.0.0.1:8088/api/v1/health}"
 HEALTH_HOST="${OPSAT_HEALTH_HOST:-localhost:8088}"
 HEALTH_WAIT="${OPSAT_HEALTH_WAIT:-40}"
 # Runtime files in the dashboard dir that a deploy must never delete (rsync protect rules).
-PROTECT="${OPSAT_UPDATE_PROTECT:-status.json data/** **/__pycache__/**}"
+PROTECT="${OPSAT_UPDATE_PROTECT:-status.json data/** __pycache__}"
 
 MODE=deploy
 NOFETCH=0
@@ -92,12 +92,12 @@ health() {
 
 TS="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_DIR"; chmod 0700 "$BACKUP_DIR"
-BACKUP="$BACKUP_DIR/dashboard-pre-update-$TS-${OLD:0:8}.tgz"
+BACKUP="$BACKUP_DIR/dashboard-pre-update-$TS-${OLD:0:8}"; BACKUP="${BACKUP%-}.tgz"
 tar -czf "$BACKUP" -C "$(dirname "$DASH_DIR")" "$(basename "$DASH_DIR")"
 log "backup $BACKUP"
 
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
-git -C "$MIRROR" archive "$NEW" dashboard | tar -x -C "$STAGE"
+git -C "$MIRROR" -c tar.umask=0022 archive "$NEW" dashboard | tar -x --no-same-owner -C "$STAGE"
 [[ -f "$STAGE/dashboard/server/opsatd/app.py" ]] || die "revision $NEW has no dashboard/"
 
 old_req="$(sha256sum "$DASH_DIR/server/requirements.txt" 2>/dev/null | cut -d' ' -f1 || true)"

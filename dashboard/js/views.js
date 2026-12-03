@@ -19,7 +19,8 @@
     if (!svc) return "";
     const host = (location.hostname || "").toLowerCase();
     // OPSAT_LAN_DNS: comma list of LAN names; entries starting with "." match a domain suffix
-    const lans = (nodeCfg().lan_dns || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+    const n = nodeCfg();
+    const lans = (Array.isArray(n.lan_match) && n.lan_match.length ? n.lan_match : [n.lan_dns || ""]).map((s) => String(s).toLowerCase()).filter(Boolean);
     const onLan = lans.some((l) => (l.startsWith(".") ? host.endsWith(l) : host === l)) || (!host.includes(".") && host !== "localhost");
     if (onLan) return fillHost(svc.lan || svc.href || "");
     return fillHost(svc.href || svc.public_href || svc.lan || "");

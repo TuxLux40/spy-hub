@@ -110,8 +110,12 @@ def _node_info(node: dict) -> dict:
     if not ts_dns or not ts_ip:
         auto = _tailnet_self()
         ts_dns, ts_ip = ts_dns or auto[0], ts_ip or auto[1]
+    # OPSAT_LAN_DNS: comma list; the first plain name is shown and used for {lan_host},
+    # entries starting with "." only mark LAN suffixes for the browser (lan_match).
+    lan_match = [x.strip().lower() for x in config.LAN_DNS.split(",") if x.strip()]
+    lan_dns = next((x for x in lan_match if not x.startswith(".")), "")
     vals = {"hostname": config.NODE_NAME or socket.gethostname(), "ct": config.NODE_CT, "host": config.NODE_HOST,
-            "distro": distro, "tailnet_dns": ts_dns, "tailnet_ip": ts_ip, "lan_dns": config.LAN_DNS,
+            "distro": distro, "tailnet_dns": ts_dns, "tailnet_ip": ts_ip, "lan_dns": lan_dns, "lan_match": lan_match,
             "public_host": config.PUBLIC_HOST, "public_entry": config.PUBLIC_ENTRY}
     if config.CLASSIFICATION:
         vals["classification"] = config.CLASSIFICATION
@@ -127,8 +131,7 @@ def _resolve_placeholders(cfg: dict) -> dict:
     node = _node_info(cfg.get("node", {}))
     cfg["node"] = node
     host = node.get("public_host") or node.get("tailnet_dns") or ""
-    lan = next((x.strip() for x in (node.get("lan_dns") or "").split(",") if x.strip() and not x.strip().startswith(".")), "")
-    rep = {"{node}": node.get("hostname") or "localhost", "{lan_host}": lan or host or "{host}"}
+    rep = {"{node}": node.get("hostname") or "localhost", "{lan_host}": node.get("lan_dns") or host or "{host}"}
     if host:
         rep["{host}"] = host
 
