@@ -105,7 +105,11 @@ health() {
 TS="$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$BACKUP_DIR"; chmod 0700 "$BACKUP_DIR"
 BACKUP="$BACKUP_DIR/dashboard-pre-update-$TS-${OLD:0:8}"; BACKUP="${BACKUP%-}.tgz"
-tar -czf "$BACKUP" -C "$(dirname "$DASH_DIR")" "$(basename "$DASH_DIR")"
+# status.json is rewritten every minute by opsat-status; tar rc 1 ("file changed") is fine
+rc=0
+tar -czf "$BACKUP" --warning=no-file-changed --exclude="$(basename "$DASH_DIR")/status.json" \
+  -C "$(dirname "$DASH_DIR")" "$(basename "$DASH_DIR")" || rc=$?
+(( rc <= 1 )) || die "backup failed (tar rc=$rc)"
 log "backup $BACKUP"
 
 STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
