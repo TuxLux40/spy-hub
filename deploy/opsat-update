@@ -5,14 +5,18 @@
 #   opsat-update --force    deploy the remote HEAD even if it is already deployed
 #   opsat-update --check    only report local vs. remote revision, change nothing
 #   opsat-update --local    skip the fetch; deploy what was pushed into the mirror (offline nodes)
+#   (--force and --local can be combined)
 #
 # Configuration: /etc/default/opsat-update (see deploy/opsat-update.env.example).
 # Output goes to stdout/stderr, i.e. the journal when run by opsat-update.service.
 set -euo pipefail
 
 CONF="${OPSAT_UPDATE_CONF:-/etc/default/opsat-update}"
+# Values from the environment win over the file (e.g. OPSAT_UPDATE_BRANCH=test opsat-update).
+_env_over="$(for v in $(compgen -e | grep '^OPSAT_' || true); do declare -p "$v"; done)"
 # shellcheck disable=SC1090
-[[ -r "$CONF" ]] && . "$CONF"
+if [[ -r "$CONF" ]]; then . "$CONF"; fi
+eval "$_env_over"
 
 REPO="${OPSAT_UPDATE_REPO:-}"                          # e.g. git@github.com:<owner>/<repo>.git
 BRANCH="${OPSAT_UPDATE_BRANCH:-main}"
@@ -33,14 +37,16 @@ PROTECT="${OPSAT_UPDATE_PROTECT:-status.json data/** __pycache__}"
 
 MODE=deploy
 NOFETCH=0
-case "${1:-}" in
-  --force) MODE=force ;;
-  --check) MODE=check ;;
-  --local) MODE=deploy; NOFETCH=1 ;;
-  ""|--deploy) ;;
-  -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
-  *) echo "unknown argument: $1" >&2; exit 2 ;;
-esac
+for arg in "$@"; do
+  case "$arg" in
+    --force) MODE=force ;;
+    --check) MODE=check ;;
+    --local) NOFETCH=1 ;;
+    --deploy) ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    *) echo "unknown argument: $arg" >&2; exit 2 ;;
+  esac
+done
 
 log() { echo "opsat-update: $*"; }
 die() { echo "opsat-update: ERROR: $*" >&2; exit 1; }
@@ -80,6 +86,12 @@ log "deploying ${NEW:0:12} (was ${OLD:-none})"
 filters=()
 for p in $PROTECT; do filters+=(--filter "P $p"); done
 
+restart() {
+  # a failed deploy may have tripped the unit's start rate limit; clear it first
+  systemctl reset-failed "$UNIT" 2>/dev/null || true
+  systemctl restart "$UNIT"
+}
+
 health() {
   local i body
   for ((i = 0; i < HEALTH_WAIT; i += 2)); do
@@ -109,7 +121,7 @@ rollback() {
   tar -xzf "$BACKUP" -C "$r"
   rsync -a --delete "${filters[@]}" "$r/$(basename "$DASH_DIR")/" "$DASH_DIR/"
   rm -rf "$r"
-  systemctl restart "$UNIT" || true
+  restart || true
   if health >/dev/null; then log "rollback healthy"; else log "rollback NOT healthy, check $UNIT"; fi
   exit 1
 }
@@ -119,7 +131,7 @@ if [[ "$old_req" != "$new_req" && -x "$VENV/bin/pip" ]]; then
   log "requirements changed, updating $VENV"
   "$VENV/bin/pip" install -q -r "$DASH_DIR/server/requirements.txt" || rollback "pip install failed"
 fi
-systemctl restart "$UNIT" || rollback "restart of $UNIT failed"
+restart || rollback "restart of $UNIT failed"
 if ! out="$(health)"; then rollback "health check failed"; fi
 echo "$NEW" > "$STATE_DIR/deployed"
 log "deployed ${NEW:0:12}: $out"
