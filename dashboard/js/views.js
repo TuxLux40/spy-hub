@@ -635,6 +635,10 @@
 
   // ---------- CASES (GHO-33) ----------
   const caseName = (p) => (p || "").replace(/^Cases\//, "").replace(/\.md$/, "");
+  const caseNoteBody = (content) => {
+    const m = (content || "").match(/^---\n[\s\S]*?\n---\n?/);
+    return m ? content.slice(m[0].length) : (content || "");
+  };
   async function renderCases(pc, arg) {
     if (arg) return renderCase(pc, arg.split("|")[0], arg.split("|")[1] || "overview");
     const [cs, un] = await Promise.all([api("/cases"), api("/cases/runs?unsorted=true")]);
@@ -665,12 +669,44 @@
     pc.replaceChildren(head, bar, body);
     const msg = el("div", {});
     if (tab === "overview") {
+      let note = null;
+      try { note = await api(`/dossiers/read?path=${encodeURIComponent(path)}`); }
+      catch (err) { note = { error: err.message }; }
+      let etag = note.etag || null;
       const title = el("input", { type: "text", value: c.title, maxlength: 120, "aria-label": "Title" });
       const lage = el("select", { "aria-label": "Lage" }, ["aktiv", "ruhend", "geschlossen", "archiviert"].map((x) => el("option", { value: x, selected: x === c.lage ? "" : null }, x.toUpperCase())));
       const status = el("select", { "aria-label": "Status" }, ["draft", "reviewed"].map((x) => el("option", { value: x, selected: x === c.status ? "" : null }, x.toUpperCase())));
+      const preview = el("article", { class: "md case-body", tabindex: 0, "aria-label": "Overview and notes" });
+      const ta = el("textarea", { class: "editor case-body-edit", spellcheck: "false", hidden: true, "aria-label": "Overview and notes markdown" });
+      ta.value = caseNoteBody(note.content || "");
+      let bodyDirty = false;
+      const paint = () => { preview.innerHTML = MD.render(ta.value); };
+      paint();
+      ta.addEventListener("input", () => { bodyDirty = true; paint(); });
+      preview.addEventListener("click", async (e) => {
+        const a = e.target.closest("a.wikilink");
+        if (!a) return;
+        e.preventDefault();
+        const hit = await resolveWiki(a.dataset.wiki);
+        if (hit && /^(Personen|Organisationen|Leads)\//.test(hit.path)) go("dossiers", groupOf(hit.path), hit.path);
+        else if (hit) notice(preview, `${hit.path}: ${hit.snippet}`);
+        else notice(preview, `“${a.dataset.wiki}” is not a dossier in the vault (yet).`, "warn");
+      });
+      const editBtn = el("button", { class: "btn btn-sm", type: "button", onclick: () => {
+        ta.hidden = !ta.hidden;
+        editBtn.textContent = ta.hidden ? "EDIT NOTES" : "HIDE EDITOR";
+        if (!ta.hidden) ta.focus();
+      } }, "EDIT NOTES");
       const save = el("button", { class: "btn btn-ink", type: "button", onclick: async () => {
-        try { await api("/cases", { method: "PUT", body: { path, title: title.value.trim(), lage: lage.value, status: status.value } }); notice(msg, "Saved (git commit).", "ok"); }
-        catch (err) { notice(msg, err.message, "err"); }
+        const payload = { path, title: title.value.trim(), lage: lage.value, status: status.value };
+        if (bodyDirty) { payload.body = ta.value; payload.etag = etag; }
+        try {
+          const r = await api("/cases", { method: "PUT", body: payload });
+          if (r.etag) etag = r.etag;
+          if (r.status && [...status.options].some((o) => o.value === r.status)) status.value = r.status;
+          if (typeof r.body === "string") { ta.value = r.body; bodyDirty = false; paint(); }
+          notice(msg, "Saved (git commit).", "ok");
+        } catch (err) { notice(msg, err.message, "err"); }
       } }, "SAVE");
       const recent = (S.overview?.vault?.recent || []).filter((r) => (r.files || []).includes(path)).slice(0, 8);
       body.replaceChildren(el("div", { class: "kv tool-form" }, el("h3", {}, "OVERVIEW"),
@@ -678,6 +714,10 @@
         el("label", { class: "field" }, el("span", { class: "field-label" }, "LAGE"), lage),
         el("label", { class: "field" }, el("span", { class: "field-label" }, "STATUS"), status),
         el("p", { class: "goal-meta" }, `TYPE ${c.type.toUpperCase()} · ${c.path}`), el("div", { class: "goal-actions" }, save), msg),
+        el("div", { class: "kv case-notes" }, el("h3", {}, "NOTES"),
+          note.error ? el("p", { class: "err" }, note.error) : preview,
+          note.error ? null : el("div", { class: "goal-actions" }, editBtn),
+          note.error ? null : ta),
         el("div", { class: "kv" }, el("h3", {}, "RECENT CHANGES"), recent.length ? el("ul", { class: "mini-list" }, recent.map((r) => el("li", {}, el("span", { class: "mono" }, fmt.time(r.date)), el("span", {}, r.subject))))
           : el("p", { class: "goal-meta" }, `Last change ${fmt.time(c.mtime)}.`)));
     } else if (tab === "entities") {

@@ -292,6 +292,9 @@ body { background: #16181a; }
 .analyze-pop { border: 2px solid var(--ink); background: var(--lcd); padding: 8px 10px; margin: 6px 0; max-width: 640px; box-shadow: 4px 4px 0 var(--ink); }
 .analyze-pop h4 { margin: 6px 0 2px; font-size: 12px; letter-spacing: .08em; }
 .case-tabs { margin: 6px 0 10px; }
+.case-notes { margin-top: 8px; }
+.case-notes .case-body { min-height: 4em; }
+.editor.case-body-edit { min-height: 12em; margin-top: 8px; }
 .node-pop { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .proposals { margin-top: 6px; }
 

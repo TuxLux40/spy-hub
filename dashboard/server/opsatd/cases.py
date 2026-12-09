@@ -1,5 +1,10 @@
-"""GHO-33 cases: a case is a note in Cases/ (frontmatter type, lage, status, title). Entities in
-Personen/Organisationen/Leads belong to a case through frontmatter `case: Cases/<file>.md`."""
+"""GHO-33 cases: a case is a note in Cases/ (frontmatter type, lage, status, title).
+
+The markdown body (`# title`, `## Overview`, `## Notes`) is read with the note and, when
+edited, saved through the same vault write as other notes (etag, review reset, git commit).
+Entities in Personen/Organisationen/Leads belong to a case through frontmatter
+`case: Cases/<file>.md`. That link is not stored in the case body.
+"""
 from __future__ import annotations
 
 import datetime as dt
@@ -36,6 +41,25 @@ def _set_fm(text: str, **kv) -> str:
     return "---\n" + "\n".join(lines) + "\n---\n" + body
 
 
+def _body_of(text: str) -> str:
+    m = _FM.match(text)
+    return text[m.end():] if m else text
+
+
+def _replace_body(text: str, body: str) -> str:
+    """Swap the markdown after the frontmatter. `body` is stored as given (newlines normalised)."""
+    body = body.replace("\r\n", "\n").replace("\r", "\n")
+    m = _FM.match(text)
+    if not m:
+        return body
+    return text[:m.end()] + body
+
+
+def _write(path, text: str) -> None:
+    vault.ensure_parent(path)
+    atomic_write(path, text, mode=0o600, uid=0, gid=0)
+
+
 def list_cases() -> list[dict]:
     d = _root()
     out = []
@@ -70,18 +94,23 @@ def create(title: str, type_: str, lage: str) -> dict:
     p = config.VAULT / rel
     if p.exists():
         raise vault.VaultError("A case with this title already exists", 409)
-    _root().mkdir(parents=True, exist_ok=True)
     today = dt.date.today().isoformat()
     text = (f"---\ntitle: {title}\ntype: {type_}\nlage: {lage}\nstatus: draft\ncreated: {today}\n---\n"
             f"# {title}\n\n## Overview\n\n## Notes\n")
     with vault._lock:
-        atomic_write(p, text, mode=0o600, uid=0, gid=0)
+        _write(p, text)
         head = vault._commit(rel, f"OPSAT: case {rel} created")
     return {"path": rel, "title": title, "type": type_, "lage": lage, "status": "draft", "commit": head}
 
 
-def update(rel: str, title: str | None = None, lage: str | None = None, status: str | None = None) -> dict:
-    p = _check_case(rel)
+def update(rel: str, title: str | None = None, lage: str | None = None, status: str | None = None,
+           body: str | None = None, base_etag: str | None = None, message: str | None = None) -> dict:
+    """Update frontmatter and, when `body` is given, the markdown after it.
+
+    A body save goes through `vault.update` (etag, review reset, backup, one git commit),
+    the same write other notes use. Omitting `body` leaves the text in place.
+    """
+    _check_case(rel)
     if lage is not None and lage not in LAGES:
         raise vault.VaultError("Unknown lage")
     if status is not None and status not in ("draft", "reviewed"):
@@ -89,11 +118,21 @@ def update(rel: str, title: str | None = None, lage: str | None = None, status: 
     if title is not None and not re.match(r"^[^\x00-\x1f\"]{1,120}$", title.strip()):
         raise vault.VaultError("Invalid title")
     kv = {k: v for k, v in (("title", title.strip() if title else None), ("lage", lage), ("status", status)) if v}
-    with vault._lock:
-        text = _set_fm(p.read_text("utf-8"), **kv)
-        atomic_write(p, text, mode=0o600, uid=0, gid=0)
-        head = vault._commit(rel, f"OPSAT: case {rel} updated ({', '.join(kv)})")
-    return {**next(c for c in list_cases() if c["path"] == rel), "commit": head}
+    if body is None:
+        with vault._lock:
+            p = _check_case(rel)
+            text = _set_fm(p.read_text("utf-8"), **kv)
+            _write(p, text)
+            head = vault._commit(rel, f"OPSAT: case {rel} updated ({', '.join(kv)})")
+        return {**next(c for c in list_cases() if c["path"] == rel), "commit": head, "etag": vault.etag(text)}
+    current = _check_case(rel).read_text("utf-8", errors="replace")
+    if base_etag and base_etag != vault.etag(current):
+        raise vault.VaultError("The dossier was changed in the meantime. Reload.", 409)
+    merged = _replace_body(_set_fm(current, **kv), body)
+    saved = vault.update(rel, merged, vault.etag(current), message)
+    info = next(c for c in list_cases() if c["path"] == rel)
+    stored = _body_of(_check_case(rel).read_text("utf-8", errors="replace"))
+    return {**info, "commit": saved["commit"], "etag": saved["etag"], "changed": saved["changed"], "body": stored}
 
 
 def entities(case: str | None = None, group: str | None = None) -> list[dict]:
@@ -116,7 +155,7 @@ def assign_entity(path: str, case: str | None) -> dict:
     p = vault.safe_path(path, dirs=set(config.GROUPS.values()), exts={".md"})
     with vault._lock:
         text = _set_fm(p.read_text("utf-8"), case=case)
-        atomic_write(p, text, mode=0o600, uid=0, gid=0)
+        _write(p, text)
         head = vault._commit(path, f"OPSAT: {path} assigned to {case or 'no case'}")
     return {"path": path, "case": case, "commit": head}
 
