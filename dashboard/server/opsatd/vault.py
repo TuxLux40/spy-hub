@@ -5,6 +5,7 @@ import datetime as dt
 import hashlib
 import os
 import re
+import stat
 import threading
 from pathlib import Path
 
@@ -50,6 +51,85 @@ def safe_path(rel: str, *, dirs: set[str] | None = None, exts: set[str] | None =
     if must_exist and not real.is_file():
         raise VaultError("Nicht gefunden", 404)
     return real
+
+
+def ensure_dir(directory: Path) -> Path:
+    """Create a directory inside the vault root, including missing parents.
+
+    Used before a note is created, saved, or replaced into place. New directories
+    copy the vault root's mode and owner. Existing directories are not restated.
+    Symlinks and any path that resolves outside the vault are refused. The vault
+    root itself is never created.
+    """
+    root = _root()
+    if not root.is_dir():
+        raise VaultError("Vault root is missing", 500)
+    directory = Path(directory)
+    if not directory.is_absolute():
+        directory = root / directory
+    try:
+        real = directory.resolve()
+    except OSError as e:
+        raise VaultError("Invalid path") from e
+    try:
+        inside = real == root or os.path.commonpath([str(root), str(real)]) == str(root)
+    except ValueError:
+        inside = False
+    if not inside:
+        raise VaultError("Path outside the vault")
+    if real == root:
+        return root
+    meta = root.stat()
+    mode = stat.S_IMODE(meta.st_mode)
+    cur = root
+    for part in real.relative_to(root).parts:
+        if part in ("", ".", "..") or part.startswith("."):
+            raise VaultError("Invalid path")
+        nxt = cur / part
+        if nxt.is_symlink():
+            raise VaultError("Symlinks are not allowed")
+        try:
+            nxt.mkdir(mode=mode)
+        except FileExistsError:
+            if nxt.is_symlink() or not nxt.is_dir():
+                raise VaultError("Symlinks are not allowed" if nxt.is_symlink() else "Not a directory")
+            try:
+                resolved = nxt.resolve()
+                if os.path.commonpath([str(root), str(resolved)]) != str(root):
+                    raise VaultError("Path outside the vault")
+            except ValueError:
+                raise VaultError("Path outside the vault") from None
+        else:
+            os.chmod(nxt, mode)
+            try:
+                os.chown(nxt, meta.st_uid, meta.st_gid)
+            except PermissionError:
+                pass
+        cur = nxt
+    return cur
+
+
+def ensure_parent(path: Path) -> None:
+    """Create missing parents of a vault file (create, save, and the replace into place)."""
+    ensure_dir(Path(path).parent)
+
+
+def ensure_type_folders() -> None:
+    """Make the standard note folders exist. Git does not keep them once they are empty."""
+    root = _root()
+    if not root.is_dir():
+        return
+    names: list[str] = []
+    for name in (*config.GROUPS.values(), "Cases", "Quellen", "Medien"):
+        if name not in names:
+            names.append(name)
+    for name in names:
+        ensure_dir(root / name)
+
+
+def _write_dirs() -> set[str]:
+    """Folders a full-note save may write. Cases use the same path as other notes."""
+    return set(config.GROUPS.values()) | {"Quellen", "Cases"}
 
 
 def etag(text: str) -> str:
@@ -177,7 +257,7 @@ def update(rel: str, content: str, base_etag: str | None, message: str | None = 
     if len(content.encode("utf-8")) > 1_000_000:
         raise VaultError("Dossier too large (max. 1 MB)", 413)
     with _lock:
-        p = safe_path(rel, dirs=set(config.GROUPS.values()) | {"Quellen"}, exts={".md"})
+        p = safe_path(rel, dirs=_write_dirs(), exts={".md"})
         current = p.read_text("utf-8", errors="replace")
         if base_etag and base_etag != etag(current):
             raise VaultError("The dossier was changed in the meantime. Reload.", 409)
@@ -186,6 +266,7 @@ def update(rel: str, content: str, base_etag: str | None, message: str | None = 
             return {"path": rel, "etag": etag(content), "commit": head.strip(), "changed": False}
         content = review_reset(current, content)
         _backup(rel, current)
+        ensure_parent(p)
         atomic_write(p, content, mode=0o600, uid=0, gid=0)
         head = _commit(rel, _clean_msg(message, f"OPSAT: {rel} bearbeitet"))
     status = parse_frontmatter(content)[0].get("status") or ""
@@ -235,6 +316,7 @@ def append(rel: str, markdown: str, message: str | None = None) -> dict:
         p = safe_path(rel, dirs=set(config.GROUPS.values()) | {"Quellen"}, exts={".md"})
         current = p.read_text("utf-8", errors="replace")
         content = current.rstrip("\n") + "\n\n" + markdown + "\n"
+        ensure_parent(p)
         atomic_write(p, content, mode=0o600, uid=0, gid=0)
         head = _commit(rel, _clean_msg(message, f"OPSAT: {rel} appended"))
     return {"path": rel, "etag": etag(content), "commit": head, "changed": True}
@@ -274,6 +356,7 @@ def create(group: str, title: str, template: str | None = None) -> dict:
         p = safe_path(rel, dirs=set(config.GROUPS.values()), exts={".md"}, must_exist=False)
         if p.exists():
             raise VaultError("A dossier with this title already exists", 409)
+        ensure_parent(p)
         atomic_write(p, body, mode=0o600, uid=0, gid=0)
         head = _commit(rel, f"OPSAT: {rel} created")
     return {"path": rel, "etag": etag(body), "commit": head}

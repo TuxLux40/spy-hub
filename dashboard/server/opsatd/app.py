@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import mimetypes
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -14,6 +15,15 @@ from pydantic import BaseModel, Field
 from . import __version__, ai, artex, cases, config, graph, insight, runner, store, system, term, tools, vault, werkzeuge
 
 API = "/api/v1"
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    # Git drops a folder once its last file is gone. Recreate the standard ones on boot.
+    vault.ensure_type_folders()
+    yield
+
+
 app = FastAPI(
     title="OPSAT // OSINT-KNOTEN API",
     version=__version__,
@@ -23,6 +33,7 @@ app = FastAPI(
         "`X-OPSAT: 1`. Secrets are never returned in clear text."
     ),
     docs_url=None, redoc_url=None, openapi_url=f"{API}/openapi.json",
+    lifespan=_lifespan,
 )
 
 STATIC_DIRS = {"css", "js", "fonts", "assets", "data"}
@@ -263,7 +274,7 @@ def dossier_create(body: DossierCreate):
         _err(e)
 
 
-@app.put(f"{API}/dossiers", tags=["dossiers"], summary="Save a dossier (git commit)")
+@app.put(f"{API}/dossiers", tags=["dossiers"], summary="Save a dossier or case note (git commit)")
 def dossier_update(body: DossierUpdate):
     try:
         return vault.update(body.path, body.content, body.etag, body.message)
@@ -586,6 +597,15 @@ class CaseUpdate(BaseModel):
     title: Optional[str] = Field(None, max_length=120)
     lage: Optional[Literal["aktiv", "ruhend", "geschlossen", "archiviert"]] = None
     status: Optional[Literal["draft", "reviewed"]] = None
+    body: Optional[str] = Field(
+        None,
+        description="Markdown after the frontmatter (# title, ## Overview, ## Notes). Omit to leave the body unchanged.",
+    )
+    etag: Optional[str] = Field(
+        None, max_length=64,
+        description="etag from GET /dossiers/read. Sent with body so a newer save is not overwritten.",
+    )
+    message: Optional[str] = Field(None, max_length=200)
 
 
 class EntityAssign(BaseModel):
@@ -606,10 +626,10 @@ def cases_create(body: CaseCreate):
         _err(e)
 
 
-@app.put(f"{API}/cases", tags=["cases"], summary="Edit a case: title, lage, status (git commit)")
+@app.put(f"{API}/cases", tags=["cases"], summary="Edit a case: title, lage, status, and optional body (git commit)")
 def cases_update(body: CaseUpdate):
     try:
-        return cases.update(body.path, body.title, body.lage, body.status)
+        return cases.update(body.path, body.title, body.lage, body.status, body.body, body.etag, body.message)
     except vault.VaultError as e:
         _err(e)
 
