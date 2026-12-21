@@ -6,13 +6,13 @@ import re
 import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import __version__, ai, artex, cases, config, graph, insight, runner, store, system, term, tools, vault, werkzeuge
+from . import __version__, ai, artex, cases, config, flipper, graph, insight, runner, store, system, term, tools, vault, werkzeuge
 
 API = "/api/v1"
 
@@ -1081,6 +1081,83 @@ def update(body: UpdateBody):
     try:
         return system.start_job(body.kind, system.JOB_KINDS[body.kind], labels[body.kind])
     except system.SysError as e:
+        _err(e)
+
+
+# ---------------- flipper bridge ----------------
+class FlipperStatusIn(BaseModel):
+    connected: bool
+    transport: Literal["ble", "usb", "none"] = "none"
+    device_name: Optional[str] = None
+    firmware_origin: Optional[str] = None
+    firmware_version: Optional[str] = None
+    battery_percent: Optional[int] = Field(None, ge=0, le=100)
+    battery_charging: Optional[bool] = None
+    storage_ext_free_kb: Optional[int] = None
+    storage_ext_total_kb: Optional[int] = None
+    active_app: Optional[str] = None
+    locked: Optional[bool] = None
+    proxy_client: Optional[str] = None
+
+
+class FlipperCommandIn(BaseModel):
+    action: str
+    params: dict = Field(default_factory=dict)
+
+
+class FlipperResultIn(BaseModel):
+    status: Literal["done", "error"]
+    result: Any = None
+    error: Optional[str] = None
+
+
+@app.post(f"{API}/flipper/status", tags=["flipper"], summary="Android proxy heartbeat: latest Flipper connection and device status")
+def flipper_status_put(body: FlipperStatusIn):
+    try:
+        return flipper.put_status(body.model_dump())
+    except flipper.FlipperError as e:
+        _err(e)
+
+
+@app.get(f"{API}/flipper/status", tags=["flipper"], summary="Latest Flipper status; stale if never reported or older than 60s")
+def flipper_status_get():
+    return flipper.get_status()
+
+
+@app.post(f"{API}/flipper/commands", tags=["flipper"], summary="Queue a Flipper command for the Android proxy")
+def flipper_command_queue(body: FlipperCommandIn):
+    try:
+        return flipper.queue_command(body.action, body.params)
+    except flipper.FlipperError as e:
+        _err(e)
+
+
+@app.get(f"{API}/flipper/commands/next", tags=["flipper"], summary="Android proxy claims the oldest queued Flipper command")
+def flipper_command_next():
+    cmd = flipper.claim_next()
+    if cmd is None:
+        return {"command": None}
+    return cmd
+
+
+@app.get(f"{API}/flipper/commands", tags=["flipper"], summary="Recent Flipper commands, newest first")
+def flipper_command_list(limit: int = Query(50, ge=1, le=50)):
+    return flipper.list_commands(limit)
+
+
+@app.get(f"{API}/flipper/commands/{{command_id}}", tags=["flipper"], summary="One Flipper command and its result")
+def flipper_command_get(command_id: str):
+    try:
+        return flipper.get_command(command_id)
+    except flipper.FlipperError as e:
+        _err(e)
+
+
+@app.post(f"{API}/flipper/commands/{{command_id}}/result", tags=["flipper"], summary="Android proxy reports a Flipper command result")
+def flipper_command_result(command_id: str, body: FlipperResultIn):
+    try:
+        return flipper.set_result(command_id, body.status, body.result, body.error)
+    except flipper.FlipperError as e:
         _err(e)
 
 

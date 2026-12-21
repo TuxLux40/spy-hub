@@ -3,7 +3,7 @@
 Dashboard, REST API and MCP server for an OPSAT OSINT node (LXC, VM or
 Docker), in an olive LCD look inspired by the Splinter Cell OPSAT.
 
-- Five sections on the left: DASHBOARD, ARSENAL, DOSSIERS, ASSISTANT, SETTINGS. Labels are fixed in NAMING.md.
+- Left nav: DASHBOARD, ARSENAL, HISTORY, FLIPPER, DOSSIERS, ASSISTANT, SETTINGS. Labels are fixed in NAMING.md.
 - Context tabs at the top (for example DOSSIERS: PERSONS / ORGANISATIONS / LEADS / GRAPH).
 - Backend: FastAPI under `server/opsatd` (127.0.0.1:8088 only, Tailscale Serve on 443).
 - Assistant: Grok via the xAI API (default `grok-4.20-non-reasoning`), local

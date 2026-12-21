@@ -208,6 +208,12 @@
     const note = $("#selpop-note"); if (note) note.textContent = remote ? "→ xAI" : "";
     const ts = o.tailscale?.backend_state;
     $("#sv-einstellungen").textContent = ts === "Running" ? "SYS" : "TS!";
+    api("/flipper/status").then((st) => {
+      const slot = $("#sv-flipper");
+      if (!slot) return;
+      slot.textContent = st.stale ? "STALE" : (st.connected ? "LIVE" : "OFF");
+      slot.closest(".nav-slot").title = st.stale ? "Flipper proxy stale or never reported" : (st.connected ? `${st.device_name || "Flipper"} · ${(st.transport || "").toUpperCase()}` : "Flipper proxy offline");
+    }).catch(() => {});
     const lageSlot = $('.nav-slot[data-view="lage"]');
     lageSlot.dataset.alert = live < web.length ? "on" : "off";
     const r = o.resources || {};
@@ -277,6 +283,7 @@
     einstellungen: "einstellungen", tailscale: ["einstellungen", "tailscale"], dienste: ["einstellungen", "dienste"],
     "schlüssel": ["einstellungen", "schluessel"], keys: ["einstellungen", "schluessel"], modell: ["einstellungen", "modell"], system: ["einstellungen", "system"],
     overview: "lage", status: "lage", services: ["lage", "lage"], info: ["lage", "info"], platforms: ["arsenal", "tools"], tools: ["arsenal", "tools"], cli: ["arsenal", "tools"],
+    flipper: "flipper", "flipper status": ["flipper", "status"], "flipper tools": ["flipper", "tools"], "flipper console": ["flipper", "console"],
     utilities: ["arsenal", "werkzeuge"], persons: ["dossiers", "personen"], organizations: ["dossiers", "organisationen"], assistant: "assistent", chat: ["assistent", "chat"],
     search: ["assistent", "suche"], help: ["assistent", "hilfe"], settings: "einstellungen", model: ["einstellungen", "modell"], "ai model": ["einstellungen", "modell"],
     interface: ["einstellungen", "oberflaeche"], sound: ["einstellungen", "oberflaeche"], audio: ["einstellungen", "oberflaeche"],

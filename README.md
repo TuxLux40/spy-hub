@@ -151,7 +151,12 @@ the newest `OPSAT_UPDATE_KEEP_BACKUPS` (default 10) are kept.
 
 - REST: `/api/v1`, OpenAPI at `/api/v1/openapi.json`, docs at `/api/docs`. Mutating
   calls need the header `X-OPSAT: 1`; foreign `Origin` values are rejected.
+- Flipper bridge: `/api/v1/flipper/*` stores Android-proxy heartbeats and a command
+  queue. The dashboard **FLIPPER** page shows status and structured tools; there is
+  no live screen stream.
 - MCP (stdio): `/opt/osint/bin/opsat-mcp` on the node, e.g. over `ssh`.
+  Flipper tools: `flipper_status`, `flipper_list_files`, `flipper_read_file`,
+  `flipper_start_app`, `flipper_exit_app`, `flipper_cli`.
 - Tools API for the Android app: [dashboard/docs/TOOLS-API.md](dashboard/docs/TOOLS-API.md).
 
 The dashboard has no login of its own. Keep it on loopback and put a tailnet or an
