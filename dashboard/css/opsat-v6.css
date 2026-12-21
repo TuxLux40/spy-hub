@@ -267,6 +267,12 @@ body { background: #16181a; }
 .cmds > summary { cursor: pointer; font-family: var(--font-display); letter-spacing: 2px; text-transform: uppercase; padding: 4px 0; }
 .inline-run { margin-top: 10px; }
 
+/* ---------- Flipper bridge (status + structured tools, no live screen) ---------- */
+.flipper-chips { margin-bottom: 8px; }
+.flipper-files { max-height: 42vh; overflow: auto; }
+.flipper-out { max-height: 42vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.flipper-tools .kv { min-width: 0; }
+
 /* ---------- GHO-33: GRID, TARGET, results, ANALYZE, cases ---------- */
 .grid-box { margin-bottom: 10px; }
 .launcher.grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }

@@ -37,6 +37,7 @@ HELP_MAP = """Dashboard functions (section > tab: function):
 - SETTINGS > AI MODEL: assistant name, provider (xAI/Grok or local Ollama), Grok model, edit system prompt, pull and delete local models.
 - SETTINGS > INTERFACE: animations (scanlines, CRT flicker, typewriter), audio cues and volume.
 - SETTINGS > SYSTEM: apt upgrade, pipx upgrade, update Nuclei templates, job logs.
+- FLIPPER > STATUS / TOOLS / CONSOLE: Flipper Zero status from the Android proxy, browse /ext files, start or stop apps, ping, reboot, CLI. No live screen.
 Commands in the input line: search <term>, def <term>, sum (summarize dossier), go <section>."""
 
 DEFAULT_NAME = "OVERWATCH"

@@ -34,4 +34,5 @@ between iterations. The Android app uses the same list (see the app's NAMING.md)
 | **SERVER · AI · NOTIFICATIONS · GRID · DISPLAY · KEYS · ABOUT** | SETTINGS categories | SERVER replaces the old UPLINK label. |
 | **◐** | Theme toggle | Small icon top right in the header. |
 | **HISTORY** | Own nav entry after ARSENAL (GHO-33b) | Every run kept on the node. Folded: under MORE. Not an ARSENAL tab any more. |
+| **FLIPPER** | Own nav entry after HISTORY | Status and structured remote tools via the Android proxy. No live screen. Tabs: STATUS / TOOLS / CONSOLE. |
 | **OPSAT // <HOSTNAME>** | Header title | Real hostname from `/overview`, upper case. |
